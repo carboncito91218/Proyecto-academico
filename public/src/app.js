@@ -1,3 +1,4 @@
+import { criteriaTable, criteriaEditor, bindCriteriaEditor, criteriaPayload } from './views/criteria.js';
 import { screen } from './ui.js';
 import { execute, read, candidates } from './data/adapter.js';
 import { setSnapshot } from './model.js';
@@ -21,7 +22,7 @@ function assistantView() {
     return head('Asistente de proyectos', 'Simulación local de un chat de IA para tu equipo.') + screen('alumno/asistente', {
         teams: teams.map(t => `<option value="${esc(t.id)}" ${p === t ? 'selected' : ''}>${esc(t.title)}</option>`).join('') || '<option>Mis cursos</option>',
         messages: chat.map(m => `<div class="chat-bubble ${m.user ? 'user' : ''}"><strong>${m.user ? 'Tú' : 'Asistente académico'}</strong><p>${esc(m.text)}</p></div>`).join(''),
-        prompts: ['Sugerir una idea', 'Proponer roles', 'Revisar competencias'].map(t => btn(t, 'chat-prompt', t, 'small secondary')).join('')
+        prompts: ['Sugerir una idea', 'Proponer roles', 'Revisar criterios'].map(t => btn(t, 'chat-prompt', t, 'small secondary')).join('')
     });
 }
 function chatReply(question) {
@@ -32,23 +33,23 @@ function chatReply(question) {
     const candidates = p ? active(p).filter(x => !terminal(x) && !x.cancelled).map(x => rubric(x.rubric)) : db.rubrics.filter(rubricOpen);
     const rs = candidates.filter(r => team.some(s => s.courses.includes(r.course)));
     const q = question.toLocaleLowerCase('es');
-    let answer = 'Puedo ayudarte con ideas de proyecto, roles de tu equipo y competencias de las rúbricas seleccionadas.';
-    if (!/rol|tarea|distribu|integrante|competen|criterio|r[uú]brica|idea|proyecto|suger|propon/.test(q))
+    let answer = 'Puedo ayudarte con ideas de proyecto, roles de tu equipo y criterios de las rúbricas seleccionadas.';
+    if (!/rol|tarea|distribu|integrante|criterio|r[uú]brica|idea|proyecto|suger|propon/.test(q))
         answer = 'Solo puedo responder sobre proyectos, rúbricas y propuestas de tu equipo.';
     else if (!rs.length)
         answer = 'Primero selecciona rúbricas aplicables a tu equipo.';
-    else if (/rol|tarea|distribu|integrante|idea|proyecto|suger|propon/.test(q) && !/competen|criterio|r[uú]brica/.test(q)) {
+    else if (/rol|tarea|distribu|integrante|idea|proyecto|suger|propon/.test(q) && !/criterio|r[uú]brica/.test(q)) {
         const roles = team.map(s => {
             const cs = rs.filter(r => s.courses.includes(r.course));
             return s.name + ' puede ' + (cs.length ? 'preparar evidencias para ' + cs.map(r => r.title).join(' y ') : 'apoyar en la documentación compartida') + '.';
         }).join('\n');
         answer = /rol|tarea|distribu|integrante/.test(q) ? roles
             : 'Una idea para el equipo es crear un sistema de reservas de espacios de estudio. Un mismo recorrido permite registrar una solicitud, comprobar disponibilidad y mostrar la confirmación.\n'
-                + rs.map(r => 'Para «' + r.title + '», preparen una evidencia de «' + (r.competencies[0] || r.criteria) + '».').join('\n')
+                + rs.map(r => 'Para «' + r.title + '», preparen una evidencia de «' + (r.criteria[0]?.name || r.description) + '».').join('\n')
                 + '\n' + roles;
     }
-    else if (/competen|criterio|rúbrica|rubrica/.test(q))
-        answer = rs.map(r => r.title + ' — ' + r.competencies.join(' • ')).join('\n');
+    else if (/criterio|rúbrica|rubrica/.test(q))
+        answer = rs.map(r => r.title + ' — ' + r.criteria.map(c => c.name).join(' • ')).join('\n');
     const key = db.profile + '/' + assistantTeam;
     conversations.set(key, [...(conversations.get(key) || []), { user: true, text: question }, { text: answer }]);
     render();
@@ -412,7 +413,8 @@ function openRubric(id) {
     if (r && r.teacher !== db.profile)
         return;
     const locked = r && receivedRubric(id);
-    showModal(r ? 'Editar rúbrica' : 'Crear rúbrica', `${locked ? note('Contenido bloqueado', 'La rúbrica ya recibió propuestas enviadas. Solo puedes extender su plazo.', 'warning') : ''}<div id="modalError" class="error-box notice danger" role="alert" style="margin-top:16px"></div><div class="field"><label for="rubricTitle">Título</label><input id="rubricTitle" value="${esc(r?.title || '')}" ${locked ? 'readonly' : ''}></div><div class="field"><label for="rubricCourse">Curso</label><select id="rubricCourse" ${locked ? 'disabled' : ''}>${db.courses.map(c => `<option value="${c.id}" ${r?.course === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label for="rubricCriteria">Criterios, niveles y pesos</label><textarea id="rubricCriteria" ${locked ? 'readonly' : ''} placeholder="Define la estructura de tu rúbrica libremente.">${esc(r?.criteria || '')}</textarea><small>Contenido libre. El prototipo no calcula ni registra notas.</small></div><div class="field"><label for="rubricComps">Competencias</label><textarea id="rubricComps" ${locked ? 'readonly' : ''} placeholder="Una competencia por línea">${esc((r?.competencies || []).join('\n'))}</textarea></div><div class="field"><label for="rubricDeadline">Plazo de recepción</label><input type="date" id="rubricDeadline" value="${esc(r?.deadline || '')}" ${locked ? `min="${r.deadline}"` : ''}></div>`, btn('Volver', 'close-modal') + (r && !locked ? btn('Eliminar rúbrica', 'rubric-delete', id, 'danger') : '') + btn(locked ? 'Extender plazo' : 'Guardar rúbrica', 'rubric-save', id || 'new', 'primary'));
+    showModal(r ? 'Editar rúbrica' : 'Crear rúbrica', `${locked ? note('Contenido bloqueado', 'La rúbrica ya recibió propuestas enviadas. Solo puedes extender su plazo.', 'warning') : ''}<div id="modalError" class="error-box notice danger" role="alert" style="margin-top:16px"></div><div class="field"><label for="rubricTitle">Título</label><input id="rubricTitle" value="${esc(r?.title || '')}" ${locked ? 'readonly' : ''}></div><div class="field"><label for="rubricCourse">Curso</label><select id="rubricCourse" ${locked ? 'disabled' : ''}>${db.courses.map(c => `<option value="${c.id}" ${r?.course === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label for="rubricDescription">Descripción general (opcional)</label><textarea id="rubricDescription" ${locked ? 'readonly' : ''}>${esc(r?.description || '')}</textarea></div>${locked ? criteriaTable(r) : criteriaEditor(r)}<div class="field"><label for="rubricDeadline">Plazo de recepción</label><input type="date" id="rubricDeadline" value="${esc(r?.deadline || '')}" ${locked ? `min="${r.deadline}"` : ''}></div>`, btn('Volver', 'close-modal') + (r && !locked ? btn('Eliminar rúbrica', 'rubric-delete', id, 'danger') : '') + btn(locked ? 'Extender plazo' : 'Guardar rúbrica', 'rubric-save', id || 'new', 'primary'), true);
+    if (!locked) bindCriteriaEditor($('#criteriaEditor'));
 }
 function scenarios() {
     showModal('Escenarios de demostración', `<p>Usa datos de ejemplo para recorrer el prototipo. Elegir un escenario reemplaza los cambios guardados de esta demo.</p><div class="scenario-grid"><button class="scenario-btn" data-action="scenario-load" data-id="pending"><strong>01 · Falta una respuesta</strong><span>Dos aprobaciones y una rúbrica pendiente. El inicio está bloqueado.</span></button><button class="scenario-btn" data-action="scenario-load" data-id="ready"><strong>02 · Listo para iniciar</strong><span>Dos aprobaciones y un rechazo con feedback. El líder puede confirmar.</span></button><button class="scenario-btn" data-action="scenario-load" data-id="coverage"><strong>03 · Matrícula incompleta</strong><span>Falta cobertura de matrícula en una rúbrica aprobada.</span></button><button class="scenario-btn" data-action="scenario-load" data-id="evaluation"><strong>04 · En evaluación</strong><span>Proyecto confirmado. Los profesores pueden marcar su rúbrica como evaluada.</span></button></div><div class="divider"></div><div class="field"><label for="simulationDate">Fecha de simulación</label><input type="date" id="simulationDate" value="${db.date}"><small>Caducidad del periodo · ${fmt(periodo.caducidad)}. Al llegar esa fecha, las revisiones pendientes u observadas caducan y conservan el motivo.</small></div>${btn('Aplicar fecha', 'change-date', '', 'secondary')}<div class="divider"></div>${btn('Restablecer todos los datos', 'reset-demo', '', 'danger')}`, '', true);
@@ -516,7 +518,7 @@ document.addEventListener('click', async (e) => {
     else if (a === 'rubric-edit')
         openRubric(id);
     else if (a === 'rubric-delete')
-        showModal('Eliminar rúbrica', '<p>Se eliminarán la rúbrica y sus competencias. Los borradores conservarán su contenido y equipo. Sus vínculos y sustentos de esta rúbrica se archivarán en el historial antes de retirarlos. Si quedan sin rúbricas, continuarán como borradores incompletos. Una propuesta enviada impide la eliminación.</p><div id="modalError" class="error-box notice danger" role="alert"></div>', btn('Volver', 'close-modal') + btn('Eliminar rúbrica', 'delete-confirm', id, 'danger'));
+        showModal('Eliminar rúbrica', '<p>Se eliminarán la rúbrica y sus criterios. Los borradores conservarán su contenido y equipo. Sus vínculos y sustentos de esta rúbrica se archivarán en el historial antes de retirarlos. Si quedan sin rúbricas, continuarán como borradores incompletos. Una propuesta enviada impide la eliminación.</p><div id="modalError" class="error-box notice danger" role="alert"></div>', btn('Volver', 'close-modal') + btn('Eliminar rúbrica', 'delete-confirm', id, 'danger'));
     else if (a === 'delete-confirm') {
         if (await change('saveRubric', { id, remove: true, version: rubric(id)?.version }, 'Rúbrica eliminada. Los vínculos de borradores se conservaron en el historial.'))
             selected = selected.filter(x => x !== id);
@@ -575,7 +577,7 @@ document.addEventListener('change', async e => {
     if (e.target.dataset.checkRubric) {
         const p = proposal(e.target.dataset.checkProposal), r = rubric(e.target.dataset.checkRubric), rel = p && r && relFor(p, r.id);
         if (rel && !p.draft && isTeacher() && r.teacher === db.profile && !rel.withdrawn && !closedReview(p, rel)) {
-            change('review', { pid: p.id, version: p.version, linkId: rel.id, competencyId: e.target.dataset.index, value: e.target.value }, '', false);
+            change('review', { pid: p.id, version: p.version, linkId: rel.id, criterionId: e.target.dataset.index, value: e.target.value }, '', false);
         }
         return;
     }
@@ -721,7 +723,7 @@ async function change(operation, input, message = '', refresh = true) {
             reload.onclick = () => window.location.reload();
             (box || $('#main')).append(reload);
         }
-        if (operation === 'review' && input.competencyId) {
+        if (operation === 'review' && input.criterionId) {
             try { setSnapshot(await read()); } catch (_) { /* El error original permanece visible. */ }
             render();
         }
@@ -793,16 +795,21 @@ function saveDecision(pid, rid, decision) {
     }, 'Decisión registrada. El equipo recibió un aviso.');
 }
 function saveRubric(id) {
+    const r = rubric(id);
+    let criteria;
+    try { criteria = r && receivedRubric(id) ? r.criteria : criteriaPayload($('#criteriaEditor')); }
+    catch (error) { modalError(error.message); return; }
     return change('saveRubric', {
         id: id === 'new' ? null : id,
-        version: rubric(id)?.version,
+        version: r?.version,
         title: value('#rubricTitle'),
         course: value('#rubricCourse'),
-        criteria: value('#rubricCriteria'),
-        deadline: value('#rubricDeadline'),
-        competencies: value('#rubricComps').split('\n').map(c => c.trim()).filter(Boolean)
+        description: value('#rubricDescription'),
+        criteria,
+        deadline: value('#rubricDeadline')
     }, 'Rúbrica guardada.');
 }
+
 function confirmStart(pid) {
     return change('projectAction', { pid, action: 'confirm' }, 'Inicio confirmado.');
 }

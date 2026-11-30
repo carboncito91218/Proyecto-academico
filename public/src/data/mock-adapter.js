@@ -1,5 +1,6 @@
+import { validateCriteria } from '../views/criteria.js';
 import { db, setSnapshot, periodo, active, approved, projectRubrics, terminal, hasOpenReviews, rubricOpen, editableProposal, eligibleMember, student, teacher, rubric, proposal, isTeacher, own, cover, relFor, closedReview, projectState, started, receivedRubric, labels } from '../model.js';
-const key = 'isur.frontend.v2';
+const key = 'isur.frontend.criteria.v3';
 let fixtures;
 const demand = (condition, message) => {
     if (!condition)
@@ -86,7 +87,7 @@ function saveProposal(input) {
             demand(existing || r.deadline >= db.date, 'Plazo de recepción cerrado para ' + r.title + '.');
             demand(cover(members, r).length, 'Falta matrícula para ' + r.title + '.');
             if (!terminal(p && relFor(p, id)))
-                demand(r.competencyIds.every(c => input.evidence[id]?.[c]?.trim()), 'Completa el sustento de cada competencia de ' + r.title + '.');
+                demand(r.criteria.map(c => c.id).every(c => input.evidence[id]?.[c]?.trim()), 'Completa el sustento de cada criterio de ' + r.title + '.');
         }
     }
     if (!p) {
@@ -127,12 +128,12 @@ function saveProposal(input) {
 function review(input) {
     const p = proposal(input.pid), rel = p?.relations.find(x => x.id === input.linkId), r = rel && rubric(rel.rubric);
     demand(p && !p.draft && r?.teacher === db.profile && !rel.withdrawn && !closedReview(p, rel), 'Revisión cerrada o ajena a este profesor.');
-    if (input.competencyId) {
-        demand(r.competencyIds.includes(input.competencyId) && ['', 'CUMPLE', 'NO_CUMPLE'].includes(input.value), 'Verificación inválida.');
-        rel.verification[input.competencyId] = input.value;
+    if (input.criterionId) {
+        demand(r.criteria.map(c => c.id).includes(input.criterionId) && ['', 'CUMPLE', 'NO_CUMPLE'].includes(input.value), 'Verificación inválida.');
+        rel.verification[input.criterionId] = input.value;
         return;
     }
-    demand(r.competencyIds.every(c => rel.verification[c]), 'Verifica cada competencia antes de decidir.');
+    demand(r.criteria.map(c => c.id).every(c => rel.verification[c]), 'Verifica cada criterio antes de decidir.');
     const { decision, start, end, delivery, deliveryDate, feedback } = input;
     demand(['APROBADA', 'OBSERVADA', 'RECHAZADA'].includes(decision), 'Decisión inválida.');
     if (decision === 'APROBADA') {
@@ -201,7 +202,7 @@ function projectAction({ pid, rid, action, start, end }) {
     else
         throw new Error('Acción de proyecto desconocida.');
 }
-function saveRubric({ id, title, criteria, course, competencies, deadline, remove }) {
+function saveRubric({ id, title, criteria, course, description, deadline, remove }) {
     const r = rubric(id);
     demand(isTeacher() && (!id || r?.teacher === db.profile), 'Solo el profesor responsable puede gestionar la rúbrica.');
     if (remove) {
@@ -221,16 +222,16 @@ function saveRubric({ id, title, criteria, course, competencies, deadline, remov
         r.deadline = deadline;
         return;
     }
-    demand(title && criteria && competencies.length && db.courses.some(c => c.id === course), 'Completa curso, título, criterios y al menos una competencia.');
-    const unchanged = new Map();
-    r?.competencies.forEach((c, i) => unchanged.set(c, [...(unchanged.get(c) || []), r.competencyIds[i]]));
+    demand(title && db.courses.some(c => c.id === course), 'Completa curso y título.');
+    validateCriteria(criteria);
+    const ids = new Set();
+    for (const c of criteria) {
+        demand(!c.id || (r?.criteria.some(old => old.id === c.id) && !ids.has(c.id)), 'ID de criterio ajeno o repetido.');
+        if (c.id) ids.add(c.id);
+    }
     const values = {
-        title,
-        criteria,
-        course,
-        competencies,
-        competencyIds: competencies.map(c => unchanged.get(c)?.shift() || uid()),
-        deadline
+        title, description, course, deadline,
+        criteria: criteria.map((c, order) => ({ ...c, id: c.id || uid(), order }))
     };
     if (r) {
         if (deadline > r.deadline)

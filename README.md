@@ -6,7 +6,7 @@ Módulo local en PHP puro, PostgreSQL y JavaScript. Conserva el flujo de rúbric
 
 Requiere PHP 8.1 o posterior con PDO PostgreSQL, PostgreSQL y `pg_dump` para respaldos. El navegador debe admitir módulos JavaScript.
 
-En una instalación nueva, crea `config/local.php` a partir de `config/local.example.php`. Configura el entorno `development`, host, puerto, base, usuario y contraseña de PostgreSQL. Define también `demo_password`, una clave local de demostración de al menos 12 caracteres que usará la semilla al crear sus cuentas. La instancia preparada durante esta actualización ya tiene esa clave definida en su archivo local privado.
+En una instalación nueva, crea `config/local.php` a partir de `config/local.example.php`. Configura el entorno `development`, host, puerto, base, usuario y contraseña de PostgreSQL. Define también `demo_password`, una clave local de demostración no vacía, por ejemplo `12345`, que usará la semilla al crear sus cuentas. La instancia preparada durante esta actualización ya tiene esa clave definida en su archivo local privado.
 
 `config/local.php` está excluido de Git. El ejemplo contiene campos vacíos para las contraseñas. Las cuentas de demostración se admiten únicamente cuando el entorno es `development`.
 
@@ -26,9 +26,9 @@ El destino previsto es `127.0.0.1:5432`, base `proyecto_academico` y usuario `pr
 php bin/backup.php /ruta/privada/proyecto-academico.dump
 ```
 
-El migrador inspecciona el esquema, registra cada SQL con SHA-256 y omite los ya aplicados. Las migraciones 001–004 conservan sus bytes originales. La 005 crea los catálogos, transforma los estados existentes mediante su código y añade las tablas académicas y de acceso. Los IDs, decisiones, avisos y datos históricos del módulo se conservan.
+El migrador inspecciona el esquema, registra cada SQL con SHA-256 y omite los ya aplicados. Las migraciones 001–004 conservan sus bytes originales. La 005 crea los catálogos, transforma los estados existentes mediante su código y añade las tablas académicas y de acceso. La 006 renombra la entidad anterior a `criterios` y sus relaciones a `verificaciones_criterio`, conservando IDs y sustentos. Descripción y puntaje desconocidos quedan en NULL. Los IDs, decisiones, avisos y datos históricos del módulo se conservan.
 
-La semilla es un comando explícito. El arranque del servidor y las peticiones HTTP consultan los datos preparados. Repetir la semilla conserva nombres, matrículas, hashes, contenido y plazos existentes. Cambiar `demo_password` después de crear las cuentas conserva sus hashes anteriores; ese campo es la clave de creación de cuentas nuevas y una rotación posterior debe ser explícita.
+La semilla es un comando explícito. El arranque del servidor y las peticiones HTTP consultan los datos preparados. Repetir la semilla conserva nombres, matrículas, hashes, contenido y plazos existentes. Cambiar `demo_password` después de crear las cuentas conserva sus hashes anteriores; ese campo es la clave de creación de cuentas nuevas y para actualizar expresamente solo las cuentas demo conocidas ejecuta `php bin/seed.php --reset-demo-password`. El seed normal no restablece claves.
 
 Abre http://127.0.0.1:8000/. Una sesión anónima se dirige a `/login.html`. El formulario pide correo y después contraseña. El servidor verifica el hash, regenera la sesión y obtiene de ella la persona que realiza cada acción. «Cerrar sesión» envía POST con CSRF y vuelve al login.
 
@@ -52,9 +52,9 @@ Todas las personas siguientes son ficticias. La clave común de esta instalació
 
 Se preparan dos carreras, seis alumnos, tres docentes, cinco cursos con ciclo, matrículas y docencia por periodo. Los IDs `s1`…`s5`, `t1`…`t3` y `c1`…`c3` se mantienen. Lucía cursa Programación web y Base de datos; Mateo cursa Base de datos y Diseño de interfaces. Ambos pueden formar un equipo que cubra las tres rúbricas de ejemplo. Diego y Andrés pertenecen a Administración y permiten comprobar el filtro por carrera.
 
-Las tres rúbricas propias del módulo son Aplicación web para servicios del campus, Modelo de datos del proyecto y Experiencia de usuario del proyecto. Incluyen criterios y dos competencias cada una. Sus claves de semilla dependen del periodo. Las rúbricas anteriores siguen conservando sus IDs, contenido y plazo. Las asignaciones docente–curso se guardan como datos de demostración; la creación de rúbricas mantiene la regla vigente de validar un curso existente.
+Las tres rúbricas propias del módulo son Aplicación web para servicios del campus, Modelo de datos del proyecto y Experiencia de usuario del proyecto. Las nuevas instalaciones incluyen dos criterios de 10 puntos por rúbrica. Los criterios históricos sin pesos se muestran como «Sin asignar» y se conservan al repetir la semilla. Sus claves de semilla dependen del periodo. Las rúbricas anteriores siguen conservando sus IDs, contenido y plazo. Las asignaciones docente–curso se guardan como datos de demostración; la creación de rúbricas mantiene la regla vigente de validar un curso existente.
 
-Para recorrer el flujo, entra como Lucía, selecciona las rúbricas web y datos, añade a Mateo y guarda un borrador o envíalo con sus sustentos. Cierra sesión y entra como Elena para verificar competencias y observar. Vuelve como Lucía para corregir y reenviar. Elena y Javier pueden aprobar sus respectivos vínculos indicando las fechas. La segunda aprobación crea un único proyecto pendiente.
+Para recorrer el flujo, entra como Lucía, selecciona las rúbricas web y datos, añade a Mateo y guarda un borrador o envíalo con sus sustentos. Cierra sesión y entra como Elena para verificar criterios y observar. Vuelve como Lucía para corregir y reenviar. Elena y Javier pueden aprobar sus respectivos vínculos indicando las fechas. La segunda aprobación crea un único proyecto pendiente.
 
 ## Fuente académica, periodos y estados
 
@@ -104,7 +104,7 @@ Las peticiones ordinarias requieren sesión. Los POST usan un objeto JSON y la c
 | POST `api.php?op=saveRubric` | Crea, edita, extiende o elimina una rúbrica elegible. |
 | POST `api.php?op=candidates` | Busca integrantes elegibles por rúbricas seleccionadas. |
 | POST `api.php?op=saveProposal` | Guarda borrador, envía o corrige con versión de concurrencia. |
-| POST `api.php?op=review` | Verifica competencias o decide sobre el vínculo propio del profesor. |
+| POST `api.php?op=review` | Verifica criterios o decide sobre el vínculo propio del profesor. |
 | POST `api.php?op=projectAction` | Retira un vínculo terminal con `action:'withdraw'`. |
 | POST `api.php?op=readAlerts` | Marca avisos del destinatario actual como leídos. |
 

@@ -20,8 +20,7 @@
 <p class="small muted" style="margin-top:7px">{{course}}</p>
 {{participants}}
 <div class="divider">
-</div>{{competencies}}<h3>Criterios del profesor</h3>
-<p class="criteria" style="margin-top:10px">{{criteria}}</p>
+</div><p>Verifica cómo el equipo propone abordar cada criterio. Esta revisión no asigna una nota.</p>{{verification}}{{criteria}}
 <div class="divider">
 </div>{{feedback}}<div class="stack">{{approve}}{{observe}}{{reject}}</div>
 <p class="small muted" style="margin-top:16px">Observaciones realizadas · {{observations}} de 2.</p>

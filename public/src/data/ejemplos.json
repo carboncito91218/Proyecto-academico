@@ -10,17 +10,30 @@
       "course": "c1",
       "teacher": "t1",
       "deadline": "2026-11-30",
-      "criteria": "Una solución funcional y pertinente al problema.\nJustificación de las decisiones de desarrollo.\nDemostración del recorrido principal.",
-      "competencies": [
-        "Una solución funcional y pertinente al problema.",
-        "Justificación de las decisiones de desarrollo.",
-        "Demostración del recorrido principal."
+      "criteria": [
+        {
+          "id": "r1-c1",
+          "name": "Funcionalidad",
+          "description": "Una solución funcional y pertinente al problema.",
+          "maxScore": "8.0",
+          "order": 0
+        },
+        {
+          "id": "r1-c2",
+          "name": "Decisiones de desarrollo",
+          "description": "Justificación de las decisiones de desarrollo.",
+          "maxScore": "6.0",
+          "order": 1
+        },
+        {
+          "id": "r1-c3",
+          "name": "Demostración",
+          "description": "Demostración del recorrido principal.",
+          "maxScore": "6.0",
+          "order": 2
+        }
       ],
-      "competencyIds": [
-        "r1-c1",
-        "r1-c2",
-        "r1-c3"
-      ]
+      "description": "Ejemplo de demostración."
     },
     {
       "id": "r2",
@@ -28,17 +41,30 @@
       "course": "c2",
       "teacher": "t2",
       "deadline": "2026-11-30",
-      "criteria": "Entidades y relaciones coherentes con el negocio.\nReglas de integridad justificadas.\nCorrespondencia con la propuesta.",
-      "competencies": [
-        "Entidades y relaciones coherentes con el negocio.",
-        "Reglas de integridad justificadas.",
-        "Correspondencia con la propuesta."
+      "criteria": [
+        {
+          "id": "r2-c1",
+          "name": "Modelo de entidades",
+          "description": "Entidades y relaciones coherentes con el negocio.",
+          "maxScore": "8",
+          "order": 0
+        },
+        {
+          "id": "r2-c2",
+          "name": "Integridad",
+          "description": "Reglas de integridad justificadas.",
+          "maxScore": "6",
+          "order": 1
+        },
+        {
+          "id": "r2-c3",
+          "name": "Pertinencia",
+          "description": "Correspondencia con la propuesta.",
+          "maxScore": "6",
+          "order": 2
+        }
       ],
-      "competencyIds": [
-        "r2-c1",
-        "r2-c2",
-        "r2-c3"
-      ]
+      "description": "Ejemplo de demostración."
     },
     {
       "id": "r3",
@@ -46,17 +72,30 @@
       "course": "c3",
       "teacher": "t3",
       "deadline": "2026-11-30",
-      "criteria": "Recorrido del usuario claro y comprensible.\nNavegación coherente entre pantallas.\nValidaciones y mensajes que orienten al usuario.",
-      "competencies": [
-        "Recorrido del usuario claro y comprensible.",
-        "Navegación coherente entre pantallas.",
-        "Validaciones y mensajes que orienten al usuario."
+      "criteria": [
+        {
+          "id": "r3-c1",
+          "name": "Recorrido",
+          "description": "Recorrido del usuario claro y comprensible.",
+          "maxScore": "8.0",
+          "order": 0
+        },
+        {
+          "id": "r3-c2",
+          "name": "Navegación",
+          "description": "Navegación coherente entre pantallas.",
+          "maxScore": "6.0",
+          "order": 1
+        },
+        {
+          "id": "r3-c3",
+          "name": "Validaciones",
+          "description": "Validaciones y mensajes que orienten al usuario.",
+          "maxScore": "6.0",
+          "order": 2
+        }
       ],
-      "competencyIds": [
-        "r3-c1",
-        "r3-c2",
-        "r3-c3"
-      ]
+      "description": "Ejemplo de demostración."
     }
   ],
   "proposals": [

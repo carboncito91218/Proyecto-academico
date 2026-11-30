@@ -42,7 +42,7 @@ final class CurrentUser
         $query->execute([$email]);
         $access = $query->fetch();
         $verified = password_verify($password,$access['password_hash'] ?? self::DUMMY_HASH);
-        if (!filter_var($email,FILTER_VALIDATE_EMAIL) || !str_ends_with($email,'@isur.edu.pe') || !$verified || !$access || !$access['activo'] || ($access['solo_desarrollo'] && $this->environment !== 'development')) {
+        if ($password === '' || !filter_var($email,FILTER_VALIDATE_EMAIL) || !str_ends_with($email,'@isur.edu.pe') || !$verified || !$access || !$access['activo'] || ($access['solo_desarrollo'] && $this->environment !== 'development')) {
             throw new RuleViolation('Su cuenta o contraseña no es correcta.',401);
         }
         $person = $this->provider->identity($access['persona_id']);

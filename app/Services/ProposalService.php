@@ -149,7 +149,7 @@ final class ProposalService
                 $this->coverage($members, $rubrics);
             }
             $evidence = $input['evidence'] ?? [];
-            if (!is_array($evidence)) throw new RuleViolation('Sustentos inválidos.');
+            if (!is_array($evidence) || array_diff(array_keys($evidence), $ids)) throw new RuleViolation('Sustentos de rúbrica ajena.');
             $team = $before['teamId'] ?? Id::new();
             $id ??= Id::new();
             if (!$before) $this->proposals->create($id, $team, $actor['id']);
@@ -170,12 +170,12 @@ final class ProposalService
                 $linkId = $old['id'] ?? $this->proposals->addLink($id, $rubric['id']);
                 $link = $old ?? ['id' => $linkId, 'rubric' => $rubric['id']];
                 $proof = $evidence[$rubric['id']] ?? [];
-                if (!is_array($proof)) throw new RuleViolation('Sustento inválido.');
-                foreach ($rubric['competencyIds'] as $competency) {
-                    $text = $proof[$competency] ?? '';
+                if (!is_array($proof) || array_diff(array_keys($proof), array_column($rubric['criteria'],'id'))) throw new RuleViolation('Sustento con criterio ajeno a esta rúbrica.');
+                foreach (array_column($rubric['criteria'],'id') as $criterion) {
+                    $text = $proof[$criterion] ?? '';
                     if (!is_string($text)) throw new RuleViolation('El sustento debe ser texto.');
-                    if ($mode === 'send' && trim($text) === '') throw new RuleViolation('Completa el sustento de cada competencia de «' . $rubric['title'] . '».');
-                    $this->proposals->evidence($link, $competency, trim($text), ($old['decision'] ?? '') !== 'APROBADA');
+                    if ($mode === 'send' && trim($text) === '') throw new RuleViolation('Completa el sustento de cada criterio de «' . $rubric['title'] . '».');
+                    $this->proposals->evidence($link, $criterion, trim($text), ($old['decision'] ?? '') !== 'APROBADA');
                 }
                 $corrected = ($old['decision'] ?? '') === 'OBSERVADA';
                 if ($corrected) {
@@ -209,16 +209,16 @@ final class ProposalService
             $this->editable($proposal);
             if ($proposal['draft'] || $link['withdrawn'] || in_array($link['decision'], ['RECHAZADA', 'CADUCADA', 'OBSERVADA'], true)) throw new RuleViolation('El vínculo no admite revisión en su estado actual.', 409);
             $this->proposals->bump($proposal);
-            if (isset($input['competencyId'])) {
-                $competency = $this->id($input['competencyId']);
-                if (!in_array($competency, $rubric['competencyIds'], true)) throw new RuleViolation('La competencia pertenece a otra rúbrica.');
+            if (isset($input['criterionId'])) {
+                $criterion = $this->id($input['criterionId']);
+                if (!in_array($criterion, array_column($rubric['criteria'],'id'), true)) throw new RuleViolation('El criterio pertenece a otra rúbrica.');
                 $value = $input['value'] ?? null;
                 if (!in_array($value, ['', 'CUMPLE', 'NO_CUMPLE'], true)) throw new RuleViolation('Verificación inválida.');
-                $this->proposals->verify($link['id'], $competency, $value === '' ? null : $value);
-                $this->proposals->history($actor, $proposal, 'propuesta_rubrica', $link['id'], 'Competencia verificada', ['competency' => $competency, 'value' => $value, 'note' => 'Versión de contenido ' . $proposal['contentVersion']]);
+                $this->proposals->verify($link['id'], $criterion, $value === '' ? null : $value);
+                $this->proposals->history($actor, $proposal, 'propuesta_rubrica', $link['id'], 'Criterio verificado', ['criterion' => $criterion, 'value' => $value, 'note' => 'Versión de contenido ' . $proposal['contentVersion']]);
                 return $proposal['id'];
             }
-            foreach ($rubric['competencyIds'] as $competency) if (empty($link['verification'][$competency])) throw new RuleViolation('Verifica cada competencia antes de decidir.');
+            foreach (array_column($rubric['criteria'],'id') as $criterion) if (empty($link['verification'][$criterion])) throw new RuleViolation('Verifica cada criterio antes de decidir.');
             $decision = $input['decision'] ?? '';
             if (!in_array($decision, ['APROBADA', 'OBSERVADA', 'RECHAZADA'], true)) throw new RuleViolation('Decisión inválida.');
             if ($link['decision'] === 'APROBADA' && $decision !== 'APROBADA' && $proposal['born']) {

@@ -1,8 +1,9 @@
+import { criteriaTable } from './criteria.js';
 import { screen } from '../ui.js';
 import { db, rubricOpen, closedReview, hasObservation, editableProposal, eligibleMember, student, teacher, course, rubric, proposal, isTeacher, own, active, responses, proposalState, visible, labels, pill, fmt, relFor, receivedRubric } from "../model.js";
 import { icon, esc, btn, note, head, empty } from "../ui.js";
 import { selected, editing, formMembers, courseFilter, decisionFilter, listRubric } from "../app.js";
-import { evidenceFields, competencyList, historyHTML, membersHTML, coverageHTML, rubricParticipants, relationHTML } from "../views/components.js";
+import { evidenceFields, criterionList, historyHTML, membersHTML, coverageHTML, rubricParticipants, relationHTML } from "../views/components.js";
 function rubricsView() {
     const mine = isTeacher();
     const rs = db.rubrics.filter(r => mine ? r.teacher === db.profile : rubricOpen(r)).filter(r => !courseFilter || r.course === courseFilter);
@@ -11,7 +12,7 @@ function rubricsView() {
         courses: db.courses.map(c => `<option value="${c.id}" ${courseFilter === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join(''),
         count: rs.length,
         filterLabel: mine ? 'en tu espacio' : 'con plazo vigente',
-        rubrics: rs.length ? `<div class="rubric-grid">${rs.map(r => `<article class="rubric-card ${selected.includes(r.id) ? 'selected' : ''}"><div class="row"><span class="course-tag">${esc(course(r.course).name)}</span>${mine ? pill(rubricOpen(r) ? 'ENVIADA' : 'BORRADOR').replace('Enviada', 'Abierta').replace('Borrador', 'Vencida') : icon('rubric')}</div><h3>${esc(r.title)}</h3><div class="rubric-meta"><span>${icon('users')} ${esc(teacher(r.teacher).name)}</span><span>${icon('calendar')} Hasta el ${fmt(r.deadline)}</span></div><div><div class="label" style="margin-bottom:7px">Criterios de la rúbrica</div><div class="criteria">${esc(r.criteria)}</div></div><details><summary>Competencias</summary><ul>${r.competencies.map(c => `<li>${esc(c)}</li>`).join('')}</ul></details><div style="margin-top:auto">${mine ? btn(receivedRubric(r.id) ? 'Consultar / extender plazo' : 'Editar rúbrica', 'rubric-edit', r.id, 'block secondary') : btn(selected.includes(r.id) ? 'Seleccionada' : 'Seleccionar rúbrica', 'select-rubric', r.id, selected.includes(r.id) ? 'block primary' : 'block secondary')}</div></article>`).join('')}</div>` : empty('No hay rúbricas disponibles', 'Prueba otro curso o revisa los plazos de recepción.'),
+        rubrics: rs.length ? `<div class="rubric-grid">${rs.map(r => `<article class="rubric-card ${selected.includes(r.id) ? 'selected' : ''}"><div class="row"><span class="course-tag">${esc(course(r.course).name)}</span>${mine ? pill(rubricOpen(r) ? 'ENVIADA' : 'BORRADOR').replace('Enviada', 'Abierta').replace('Borrador', 'Vencida') : icon('rubric')}</div><h3>${esc(r.title)}</h3><div class="rubric-meta"><span>${icon('users')} ${esc(teacher(r.teacher).name)}</span><span>${icon('calendar')} Hasta el ${fmt(r.deadline)}</span></div>${r.description ? `<p class="criteria">${esc(r.description)}</p>` : ''}${criteriaTable(r)}<div style="margin-top:auto">${mine ? btn(receivedRubric(r.id) ? 'Consultar / extender plazo' : 'Editar rúbrica', 'rubric-edit', r.id, 'block secondary') : btn(selected.includes(r.id) ? 'Seleccionada' : 'Seleccionar rúbrica', 'select-rubric', r.id, selected.includes(r.id) ? 'block primary' : 'block secondary')}</div></article>`).join('')}</div>` : empty('No hay rúbricas disponibles', 'Prueba otro curso o revisa los plazos de recepción.'),
         selection: !mine ? `<div class="selection-bar"><div><strong>${selected.length} rúbricas seleccionadas</strong><p>El equipo debe cubrir la matrícula de cada curso.</p></div>${btn('Preparar propuesta', 'new-proposal', '', 'primary', selected.length < 1)}${selected.length < 1 ? '<small>Selecciona al menos una rúbrica para preparar un borrador.</small>' : ''}</div>` : ''
     });
 }
@@ -106,8 +107,8 @@ function reviewView(id, rid) {
         rubricTitle: esc(r.title),
         course: esc(course(r.course).name),
         participants: rubricParticipants(p.members, r),
-        competencies: competencyList(p, r, rel),
-        criteria: esc(r.criteria),
+        verification: criterionList(p, r, rel),
+        criteria: criteriaTable(r),
         feedback: rel.feedback ? `<div class="feedback">${esc(rel.feedback)}</div><div class="divider"></div>` : '',
         approve: btn(rel.decision === 'APROBADA' ? 'Revisar aprobación' : 'Aprobar propuesta', 'decide', p.id + '|' + rid + '|APROBADA', 'block primary', locked),
         observe: btn('Observar y pedir corrección', 'decide', p.id + '|' + rid + '|OBSERVADA', 'block secondary', locked || rel.observations >= 2),

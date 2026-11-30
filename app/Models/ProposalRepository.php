@@ -39,9 +39,9 @@ final class ProposalRepository
                 'withdrawn' => $link['retirada_at'] !== null, 'reviewedVersion' => $link['version_revisada'] === null ? null : (int)$link['version_revisada'], 
                 'evidence' => [], 'verification' => [], 'history' => [], 
             ];
-            foreach ($this->query('SELECT * FROM verificaciones_competencia WHERE vinculo_id=?', [$link['id']])->fetchAll() as $evidence) {
-                $relation['evidence'][$evidence['competencia_id']] = $evidence['sustento'] ?? '';
-                $relation['verification'][$evidence['competencia_id']] = $evidence['resultado'] ?? '';
+            foreach ($this->query('SELECT * FROM verificaciones_criterio WHERE vinculo_id=?', [$link['id']])->fetchAll() as $evidence) {
+                $relation['evidence'][$evidence['criterio_id']] = $evidence['sustento'] ?? '';
+                $relation['verification'][$evidence['criterio_id']] = $evidence['resultado'] ?? '';
             }
             foreach ($this->query("SELECT * FROM historial WHERE entidad='propuesta_rubrica' AND entidad_id=? ORDER BY fecha,version,id", [$link['id']])->fetchAll() as $history) {
                 $data = json_decode($history['datos'], true, 512, JSON_THROW_ON_ERROR);
@@ -94,19 +94,19 @@ final class ProposalRepository
 
     public function removeDraftLink(string $id): void
     {
-        $this->query('DELETE FROM verificaciones_competencia WHERE vinculo_id=?', [$id]);
+        $this->query('DELETE FROM verificaciones_criterio WHERE vinculo_id=?', [$id]);
         $this->query('DELETE FROM propuesta_rubrica WHERE id=?', [$id]);
     }
 
-    public function evidence(array $link, string $competency, string $text, bool $clear): void
+    public function evidence(array $link, string $criterion, string $text, bool $clear): void
     {
-        $this->query('INSERT INTO verificaciones_competencia(vinculo_id,rubrica_id,competencia_id,sustento) VALUES (?,?,?,?) ON CONFLICT(vinculo_id,competencia_id) DO UPDATE SET sustento=EXCLUDED.sustento,resultado=CASE WHEN ? THEN NULL ELSE verificaciones_competencia.resultado END', 
-            [$link['id'], $link['rubric'], $competency, $text, $clear ? 'true' : 'false']);
+        $this->query('INSERT INTO verificaciones_criterio(vinculo_id,rubrica_id,criterio_id,sustento) VALUES (?,?,?,?) ON CONFLICT(vinculo_id,criterio_id) DO UPDATE SET sustento=EXCLUDED.sustento,resultado=CASE WHEN ? THEN NULL ELSE verificaciones_criterio.resultado END',
+            [$link['id'], $link['rubric'], $criterion, $text, $clear ? 'true' : 'false']);
     }
 
-    public function verify(string $link, string $competency, ?string $result): void
+    public function verify(string $link, string $criterion, ?string $result): void
     {
-        $this->query('UPDATE verificaciones_competencia SET resultado=? WHERE vinculo_id=? AND competencia_id=?', [$result, $link, $competency]);
+        $this->query('UPDATE verificaciones_criterio SET resultado=? WHERE vinculo_id=? AND criterio_id=?', [$result, $link, $criterion]);
     }
 
     public function updateLink(array $link): void

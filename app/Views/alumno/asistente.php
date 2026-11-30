@@ -6,7 +6,7 @@
 <div class="chat-log" aria-live="polite">
 <div class="chat-bubble">
 <strong>Asistente académico</strong>
-<p>Puedo sugerir ideas, distribuir tareas o repasar las competencias de las rúbricas de tu equipo.</p>
+<p>Puedo sugerir ideas, distribuir tareas o repasar las criterios de las rúbricas de tu equipo.</p>
 </div>{{messages}}</div>
 <div class="prompt-chips">{{prompts}}</div>
 <form id="assistantForm" class="chat-input">

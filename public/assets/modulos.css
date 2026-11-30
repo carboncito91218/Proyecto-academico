@@ -5,3 +5,15 @@
 .live-session :is(#academicProfile, #profile, label[for="profile"], [data-action="scenarios"]) { display: none !important; }
 
 
+.criteria-scroll { max-width: 100%; min-width: 0; overflow-x: auto; }
+.rubric-card:has(.criteria-table) { min-width: 0; }
+.criteria-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.criteria-table caption { text-align: left; font-weight: 700; padding: 10px 0; }
+.criteria-table :is(th, td) { padding: 8px; border: 1px solid #d3dde5; text-align: left; vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+.criteria-table :is(thead, tfoot) { background: #edf3f8; }
+#criteriaEditor .criteria-table { min-width: 490px; }
+#criteriaEditor :is(input, textarea) { width: 100%; min-width: 0; }
+#criteriaEditor textarea { min-height: 44px; }
+#criteriaEditor [data-score] { min-width: 65px; }
+#criteriaEditor [data-add] { align-self: flex-start; }
+.criteria-total-exceeded { color: #982c2c; font-weight: 700; }

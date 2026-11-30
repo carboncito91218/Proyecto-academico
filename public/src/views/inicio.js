@@ -24,7 +24,7 @@ function academicHub() {
         calendarLink: portalLink('Calendario', 'nav', 'agenda'),
         events: eventsList(dates),
         toolsLabel: faculty ? 'Herramientas docentes' : 'Herramientas del equipo',
-        rubrics: linkTile(faculty ? 'Mis rúbricas' : 'Rúbricas disponibles', faculty ? 'Competencias y plazos' : 'Criterios de cada curso', 'rubrics', 'rubric'),
+        rubrics: linkTile(faculty ? 'Mis rúbricas' : 'Rúbricas disponibles', faculty ? 'Criterios y plazos' : 'Criterios de cada curso', 'rubrics', 'rubric'),
         assistant: faculty ? linkTile('Bandeja de propuestas', 'Revisar por rúbrica', 'received', 'proposal') : linkTile('Asistente de proyectos', 'Ideas y roles para el equipo', 'assistant', 'comment'),
         tracking: linkTile('Seguimiento', 'Entregables y fechas del proyecto', 'projects', 'project')
     });
