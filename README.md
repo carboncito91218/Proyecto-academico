@@ -47,10 +47,4 @@ Las peticiones ordinarias requieren sesión. Los POST usan un objeto JSON y la c
 
 El autor y el rol proceden de la sesión y el proveedor. El antiguo endpoint `profile` y `dev-identity.php` quedan deshabilitados. Las sesiones del selector anterior se invalidan. Las cookies usan HttpOnly y SameSite Strict y activan Secure cuando PHP recibe HTTPS. Las cuentas sembradas tienen `solo_desarrollo` y son rechazadas en producción, incluso con una sesión anterior de desarrollo.
 
-## Reglas conservadas y siguiente paso
-
-Solo el líder edita y envía su propuesta. Se exige al menos una rúbrica para guardar borrador y dos para enviar, con equipo elegible, cobertura y sustentos. Cada profesor decide sobre su vínculo. Hay hasta dos observaciones; el reenvío conserva contador e historial y devuelve a pendiente los vínculos observados. Las aprobaciones anteriores conservan su versión revisada visible y los rechazos/caducidades permanecen terminales.
-
-La segunda aprobación crea un proyecto pendiente. La reconsideración que lo dejaría con menos de dos aprobaciones sigue bloqueada por acuerdo del usuario. Se mantienen avisos de interacción y caducidad idempotente. El proyecto permanece pendiente hasta su confirmación. En el paso 4, las transiciones por fechas deberán actualizar el estado persistido y entregar un snapshot coherente.
-
-Quedan para el paso 4 la confirmación, ejecución, evaluación, cancelación y seguimiento completo. El calendario completo, el asistente y la integración institucional continúan pendientes.
+nstitucional continúan pendientes.
