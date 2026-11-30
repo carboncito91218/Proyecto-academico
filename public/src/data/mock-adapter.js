@@ -1,5 +1,5 @@
 import { validateCriteria } from '../views/criteria.js';
-import { db, setSnapshot, periodo, active, approved, projectRubrics, terminal, hasOpenReviews, rubricOpen, rubricDeadlineRange, rubricDeadlineError, editableProposal, eligibleMember, student, teacher, rubric, proposal, isTeacher, own, cover, relFor, closedReview, projectState, started, receivedRubric, labels } from '../model.js';
+import { db, setSnapshot, periodo, active, approved, projectRubrics, terminal, hasOpenReviews, rubricOpen, editableProposal, eligibleMember, student, teacher, rubric, proposal, isTeacher, own, cover, relFor, closedReview, projectState, started, receivedRubric, labels } from '../model.js';
 const key = 'isur.frontend.criteria.v3';
 let fixtures;
 const demand = (condition, message) => {
@@ -40,7 +40,7 @@ async function json(name) {
 }
 function load() {
     const raw = localStorage.getItem(key);
-    const snapshot = raw ? { ...JSON.parse(raw), periodo: { ...fixtures.periodo } } : fresh();
+    const snapshot = raw ? JSON.parse(raw) : fresh();
     setSnapshot(snapshot);
     advance();
     return snapshot;
@@ -215,10 +215,9 @@ function saveRubric({ id, title, criteria, course, description, deadline, remove
         db.rubrics = db.rubrics.filter(x => x !== r);
         return;
     }
-    const extending = r && receivedRubric(id);
-    const deadlineError = rubricDeadlineError(deadline, rubricDeadlineRange(extending ? r.deadline : undefined));
-    demand(!deadlineError, deadlineError);
-    if (extending) {
+    demand(day(deadline), 'Indica el plazo de recepción.');
+    if (r && receivedRubric(id)) {
+        demand(deadline > r.deadline, 'El nuevo plazo debe ser posterior al vigente.');
         r.extendedOn = db.date;
         r.deadline = deadline;
         return;
