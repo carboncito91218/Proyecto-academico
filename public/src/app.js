@@ -1,7 +1,9 @@
+import { rubricDeadlineField, bindRubricDeadline, showRubricDeadlineFeedback } from './views/rubric-deadline.js';
+import { bindTeamPicker } from './views/team-picker.js';
 import { criteriaTable, criteriaEditor, bindCriteriaEditor, criteriaPayload } from './views/criteria.js';
 import { screen } from './ui.js';
 import { execute, read, candidates } from './data/adapter.js';
-import { setSnapshot } from './model.js';
+import { setSnapshot, rubricDeadlineRange } from './model.js';
 let toastTimer, lastFocus;
 import { visibleProject, db, periodo, daysAfter, terminal, rubricOpen, closedReview, editableProposal, eligibleMember, student, teacher, course, rubric, proposal, isTeacher, current, own, active, projectRubrics, proposalState, projectState, started, visible, fmt, relFor, receivedRubric } from "./model.js";
 import { $, icon, esc, btn, note, head, empty } from "./ui.js";
@@ -68,6 +70,7 @@ async function nav(dest) {
     }
     if (!railBreakpoint.matches)
         railOpen = false;
+    if (!facultyLayout() && compactIndex.matches) setDrawer(false);
     closeModal();
     route = dest;
     document.body.classList.remove('mobile-open');
@@ -129,6 +132,14 @@ function render() {
     else
         html = academicHub();
     $('#main').innerHTML = `<div class="breadcrumb" ${view === 'home' || campusPages.has(view) ? 'style="display:none"' : ''}>${icon('home')}<button data-action="nav" data-id="home">Mis proyectos</button>${icon('chevron')}<span>${esc(viewName(view))}</span></div>${html}`;
+    if (view === 'form') bindTeamPicker(() => {
+        const p = editing ? proposal(editing) : null;
+        return { leader: p?.leader || db.profile, ids: p && !p.draft ? active(p).map(r => r.rubric) : selected, members: formMembers };
+    }, members => {
+        formMembers = members;
+        const p = editing ? proposal(editing) : null;
+        $('#coverageList').innerHTML = coverageHTML(p && !p.draft ? active(p).map(r => r.rubric) : selected, formMembers);
+    });
 }
 function viewName(view) {
     return ({
@@ -154,6 +165,51 @@ function profileCourses() {
 function moduleTabs() {
     return [['home', 'Vista general'], ['rubrics', isTeacher() ? 'Mis rúbricas' : 'Rúbricas'], [isTeacher() ? 'received' : 'proposals', isTeacher() ? 'Propuestas recibidas' : 'Mis propuestas'], ['projects', 'Seguimiento'], ['agenda', 'Calendario'], ...isTeacher() ? [] : [['assistant', 'Asistente']]];
 }
+const compactIndex = window.matchMedia('(max-width: 900px)');
+const collapsedIndexGroups = new Set();
+
+function renderStudentIndex(campus, section, tabs) {
+    const sidebar = $('#sidebar');
+    const open = document.body.classList.contains('student-index-open');
+    const scrollTop = sidebar.querySelector('.student-index-nav')?.scrollTop || 0;
+    const groups = campus
+        ? [['Campus', 'campus', 'personal', 'courses', 'home']]
+        : [['General', 'home'], ['Propuestas', 'rubrics', 'proposals'],
+           ['Proyecto', 'projects', 'agenda', 'assistant']];
+    const labels = new Map(campus
+        ? [['campus', 'Página principal'], ['personal', 'Área personal'],
+           ['courses', 'Mis cursos'], ['home', 'Mis proyectos']]
+        : tabs);
+    const title = campus ? 'Índice del campus' : 'Índice de proyectos';
+    sidebar.setAttribute('aria-label', title);
+    sidebar.innerHTML = `<div class="student-index-toolbar">
+        <button type="button" class="student-index-close" aria-label="Cerrar el índice" title="Cerrar el índice">${icon('close')}</button>
+        <strong>${title}</strong>
+        <details class="student-index-options">
+            <summary aria-label="Opciones del índice" title="Opciones del índice">⋮</summary>
+            <div>
+                <button type="button" data-index-expand="true">Expandir todo</button>
+                <button type="button" data-index-expand="false">Contraer todo</button>
+            </div>
+        </details>
+    </div>
+    <nav class="student-index-nav" aria-label="${title}">
+      ${groups.map(([label, ...ids]) => `<details data-index-group="${label}" ${collapsedIndexGroups.has(label) ? '' : 'open'}>
+        <summary>${label}</summary>
+        ${ids.map(id => `<button type="button" data-action="nav" data-id="${id}" ${id === section ? 'aria-current="page"' : ''}>${labels.get(id)}</button>`).join('')}
+      </details>`).join('')}
+    </nav>`;
+    setDrawer(open);
+    sidebar.querySelector('.student-index-nav').scrollTop = scrollTop;
+}
+
+function alignStudentIndex() {
+    if (!document.body.classList.contains('student-index-open')) return;
+    const header = $('#moduleTabs').hidden ? $('.topbar') : $('#moduleTabs');
+    const top = Math.max(0, header.getBoundingClientRect().bottom);
+    document.body.style.setProperty('--student-index-top', top + 'px');
+}
+
 function updateNavigation(view) {
     if (facultyLayout()) {
         renderSidebar();
@@ -173,9 +229,7 @@ function updateNavigation(view) {
     $('#facultyIndex').innerHTML = isTeacher() ? `<strong>Ficha docente</strong>${tabs.map(([id, label]) => `<button data-action="nav" data-id="${id}" ${section === id ? 'aria-current="page"' : ''}>${label}</button>`).join('')}` : '';
     $('#moduleTabs').hidden = campus && !isTeacher();
     $('#moduleTabs').innerHTML = tabs.map(([id, label]) => `<button data-action="nav" data-id="${id}" ${id === section ? 'aria-current="page"' : ''}>${label}</button>`).join('');
-    const shortcuts = campus && !isTeacher() ? [['courses', 'Mis cursos'], ['home', 'Mis proyectos']] : tabs;
-    $('#sidebar').innerHTML = `<h2>${campus ? 'Campus virtual' : 'Índice de proyectos'}</h2><nav aria-label="Índice">${shortcuts.map(([id, label]) => btn(label, 'nav', id, 'drawer-link')).join('')}</nav>`;
-    setDrawer(false);
+    renderStudentIndex(campus, campus ? parent : section, tabs);
 }
 function renderSidebar() {
     const pending = db.proposals.filter(p => !p.draft && active(p).some(r => rubric(r.rubric)?.teacher === db.profile && r.decision === 'PENDIENTE')).length;
@@ -206,7 +260,9 @@ function updateFacultyShell() {
     $('#academicProfile').value = db.profile;
 }
 function setDrawer(open) {
+    document.body.classList.toggle('student-index-open', open && !facultyLayout());
     if (facultyLayout()) {
+        $('#sidebar').setAttribute('aria-label', 'Menú principal');
         const mobile = matchMedia('(max-width:640px)').matches;
         document.body.classList.toggle('mobile-open', mobile && open);
         $('#sidebar').hidden = mobile && !open;
@@ -216,6 +272,7 @@ function setDrawer(open) {
     }
     $('#sidebar').hidden = !open;
     $('#mobileShade').hidden = !open;
+    alignStudentIndex();
     $('#menuToggle').setAttribute('aria-expanded', String(open));
 }
 const railBreakpoint = window.matchMedia('(min-width:1250px)');
@@ -413,7 +470,9 @@ function openRubric(id) {
     if (r && r.teacher !== db.profile)
         return;
     const locked = r && receivedRubric(id);
-    showModal(r ? 'Editar rúbrica' : 'Crear rúbrica', `${locked ? note('Contenido bloqueado', 'La rúbrica ya recibió propuestas enviadas. Solo puedes extender su plazo.', 'warning') : ''}<div id="modalError" class="error-box notice danger" role="alert" style="margin-top:16px"></div><div class="field"><label for="rubricTitle">Título</label><input id="rubricTitle" value="${esc(r?.title || '')}" ${locked ? 'readonly' : ''}></div><div class="field"><label for="rubricCourse">Curso</label><select id="rubricCourse" ${locked ? 'disabled' : ''}>${db.courses.map(c => `<option value="${c.id}" ${r?.course === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label for="rubricDescription">Descripción general (opcional)</label><textarea id="rubricDescription" ${locked ? 'readonly' : ''}>${esc(r?.description || '')}</textarea></div>${locked ? criteriaTable(r) : criteriaEditor(r)}<div class="field"><label for="rubricDeadline">Plazo de recepción</label><input type="date" id="rubricDeadline" value="${esc(r?.deadline || '')}" ${locked ? `min="${r.deadline}"` : ''}></div>`, btn('Volver', 'close-modal') + (r && !locked ? btn('Eliminar rúbrica', 'rubric-delete', id, 'danger') : '') + btn(locked ? 'Extender plazo' : 'Guardar rúbrica', 'rubric-save', id || 'new', 'primary'), true);
+    const range = rubricDeadlineRange(locked ? r.deadline : undefined);
+    showModal(r ? 'Editar rúbrica' : 'Crear rúbrica', `${locked ? note('Contenido bloqueado', 'La rúbrica ya recibió propuestas enviadas. Solo puedes extender su plazo.', 'warning') : ''}<div id="modalError" class="error-box notice danger" role="alert" style="margin-top:16px"></div><div class="field"><label for="rubricTitle">Título</label><input id="rubricTitle" value="${esc(r?.title || '')}" ${locked ? 'readonly' : ''}></div><div class="field"><label for="rubricCourse">Curso</label><select id="rubricCourse" ${locked ? 'disabled' : ''}>${db.courses.map(c => `<option value="${c.id}" ${r?.course === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label for="rubricDescription">Descripción general (opcional)</label><textarea id="rubricDescription" ${locked ? 'readonly' : ''}>${esc(r?.description || '')}</textarea></div>${locked ? criteriaTable(r) : criteriaEditor(r)}${rubricDeadlineField(range, r?.deadline, locked)}`, btn('Volver', 'close-modal') + (r && !locked ? btn('Eliminar rúbrica', 'rubric-delete', id, 'danger') : '') + btn(locked ? 'Extender plazo' : 'Guardar rúbrica', 'rubric-save', id || 'new', 'primary', !range.available), true);
+    bindRubricDeadline($('#rubricDeadline'), range);
     if (!locked) bindCriteriaEditor($('#criteriaEditor'));
 }
 function scenarios() {
@@ -596,11 +655,7 @@ document.addEventListener('change', async e => {
         decisionFilter = e.target.value;
         render();
     }
-    else if (e.target.name === 'member') {
-        const p = editing ? proposal(editing) : null;
-        formMembers = [...new Set([p?.leader || db.profile, ...[...document.querySelectorAll('input[name="member"]:checked')].map(n => n.value)])];
-        $('#coverageList').innerHTML = coverageHTML(p && !p.draft ? active(p).map(r => r.rubric) : selected, formMembers);
-    }
+
 });
 document.addEventListener('submit', e => {
     e.preventDefault();
@@ -615,18 +670,41 @@ $('#menuToggle').addEventListener('click', () => {
         return;
     }
     setDrawer($('#sidebar').hidden);
+    if (!facultyLayout()) $('#sidebar .student-index-close')?.focus();
 });
 matchMedia('(max-width:640px)').addEventListener('change', () => {
     if (facultyLayout())
         render();
 });
-$('#mobileShade').addEventListener('click', () => setDrawer(false));
-document.addEventListener('input', event => {
-    if (event.target.id === 'memberSearch') {
-        const q = event.target.value.trim().toLowerCase();
-        document.querySelectorAll('[data-member-name]').forEach(el => el.hidden = !el.dataset.memberName.includes(q));
+$('#mobileShade').addEventListener('click', () => {
+    setDrawer(false);
+    $('#menuToggle').focus();
+});
+$('#sidebar').addEventListener('toggle', event => {
+    const group = event.target.dataset.indexGroup;
+    if (!group) return;
+    if (event.target.open) collapsedIndexGroups.delete(group);
+    else collapsedIndexGroups.add(group);
+}, true);
+$('#sidebar').addEventListener('click', event => {
+    if (event.target.closest('.student-index-close')) {
+        setDrawer(false);
+        $('#menuToggle').focus();
         return;
     }
+    const button = event.target.closest('[data-index-expand]');
+    if (!button) return;
+    for (const group of $('#sidebar').querySelectorAll('[data-index-group]')) {
+        group.open = button.dataset.indexExpand === 'true';
+    }
+    const options = button.closest('details');
+    options.open = false;
+    options.querySelector('summary').focus();
+});
+window.addEventListener('resize', alignStudentIndex);
+window.addEventListener('scroll', alignStudentIndex, { passive: true });
+document.addEventListener('input', event => {
+
     if (event.target.id === 'campusSearch') {
         courseDisplay.query = event.target.value;
         $('#campusResults').innerHTML = courseCards();
@@ -796,8 +874,17 @@ function saveDecision(pid, rid, decision) {
 }
 function saveRubric(id) {
     const r = rubric(id);
+    const extending = r && receivedRubric(id);
+    const deadline = $('#rubricDeadline');
+    const range = rubricDeadlineRange(extending ? r.deadline : undefined);
+    if (!showRubricDeadlineFeedback(deadline, range)) {
+        deadline.focus();
+        deadline.closest('.rubric-deadline').scrollIntoView({ block: 'nearest' });
+        return;
+    }
+    $('#modalError').textContent = '';
     let criteria;
-    try { criteria = r && receivedRubric(id) ? r.criteria : criteriaPayload($('#criteriaEditor')); }
+    try { criteria = extending ? r.criteria : criteriaPayload($('#criteriaEditor')); }
     catch (error) { modalError(error.message); return; }
     return change('saveRubric', {
         id: id === 'new' ? null : id,
@@ -806,7 +893,7 @@ function saveRubric(id) {
         course: value('#rubricCourse'),
         description: value('#rubricDescription'),
         criteria,
-        deadline: value('#rubricDeadline')
+        deadline: deadline.value
     }, 'Rúbrica guardada.');
 }
 

@@ -1,3 +1,4 @@
+import { teamPickerHTML } from './team-picker.js';
 import { criteriaTable } from './criteria.js';
 import { screen } from '../ui.js';
 import { db, rubricOpen, closedReview, hasObservation, editableProposal, eligibleMember, student, teacher, course, rubric, proposal, isTeacher, own, active, responses, proposalState, visible, labels, pill, fmt, relFor, receivedRubric } from "../model.js";
@@ -44,7 +45,7 @@ function formView() {
         description: esc(p?.description || ''),
         evidence: evidenceFields(p, ids),
         teamIcon: icon('users'),
-        members: db.students.filter(s => s.id === (p?.leader || db.profile) || eligibleMember(s, p?.leader || db.profile, ids)).map(s => `<div class="check-row" data-member-name="${esc(s.name.toLowerCase())}"><input type="checkbox" id="member-${s.id}" name="member" value="${s.id}" ${formMembers.includes(s.id) ? 'checked' : ''} ${s.id === (p?.leader || db.profile) ? 'disabled' : ''}><label for="member-${s.id}"><strong>${esc(s.name)}</strong> ${s.id === (p?.leader || db.profile) ? '<span class="pill">Líder</span>' : ''}<br><small class="muted">${esc(s.courses.map(c => course(c).name).join(' · ')) || 'Sin matrícula en los cursos seleccionados'}</small></label></div>`).join(''),
+        members: teamPickerHTML(),
         count: ids.length,
         coverage: coverageHTML(ids, formMembers),
         rubricPicker: !p || p.draft ? `<details><summary>Cambiar rúbricas</summary>${db.rubrics.filter(r => rubricOpen(r) || ids.includes(r.id)).map(r => `<label class="check-row"><input type="checkbox" data-draft-rubric="${esc(r.id)}" ${ids.includes(r.id) ? 'checked' : ''}>${esc(r.title)}${rubricOpen(r) ? '' : ' (recepción cerrada)'}</label>`).join('')}</details>` : '',
