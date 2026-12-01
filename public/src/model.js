@@ -20,6 +20,25 @@ function hasObservation(p) {
 function hasOpenReviews(p) {
     return active(p).some(r => ['PENDIENTE', 'OBSERVADA'].includes(r.decision));
 }
+export function rubricDeadlineRange(previousDeadline) {
+    let min = db.date > periodo.inicio ? db.date : periodo.inicio;
+    const max = daysAfter(periodo.caducidad, -1);
+    if (previousDeadline && previousDeadline >= max)
+        return { min, max, available: false };
+    if (previousDeadline && previousDeadline >= min)
+        min = daysAfter(previousDeadline, 1);
+    return { min, max, available: min <= max };
+}
+export function rubricDeadlineError(value, { min, max, available }) {
+    if (!available) return 'No quedan fechas disponibles dentro del periodo académico.';
+    if (!value) return 'Selecciona una fecha de recepción.';
+    const date = new Date(value + 'T12:00:00Z');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value)
+        return 'Ingresa una fecha válida.';
+    if (value < min) return 'Elige el ' + fmt(min) + ' o una fecha posterior.';
+    if (value > max) return 'El plazo de recepción puede ser hasta el ' + fmt(max) + '.';
+    return '';
+}
 function rubricOpen(r) {
     return !!r && r.deadline >= db.date && db.date < periodo.caducidad;
 }

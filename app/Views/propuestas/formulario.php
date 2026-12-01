@@ -20,8 +20,7 @@
 <h2>Equipo de trabajo</h2>
 <p class="small muted">Misma carrera, de cualquier año o ciclo. Cada integrante debe cursar al menos una asignatura de las rúbricas elegidas.</p>
 </div>{{teamIcon}}</div>
-<label class="field">Buscar integrante<input id="memberSearch" class="member-search" placeholder="Nombre del alumno">
-</label>{{members}}</section>
+{{members}}</section>
 </div>
 <aside class="stack sticky">
 <section class="card">
