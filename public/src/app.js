@@ -6,11 +6,11 @@ import { screen } from './ui.js';
 import { execute, read, candidates } from './data/adapter.js';
 import { setSnapshot, rubricDeadlineRange } from './model.js';
 let toastTimer, lastFocus;
-import { visibleProject, db, periodo, daysAfter, terminal, rubricOpen, closedReview, editableProposal, eligibleMember, student, teacher, course, rubric, proposal, isTeacher, current, own, active, projectRubrics, proposalState, projectState, started, visible, fmt, relFor, receivedRubric } from "./model.js";
+import { visibleProject, db, periodo, daysAfter, terminal, rubricOpen, closedReview, editableProposal, eligibleMember, student, teacher, course, rubric, proposal, isTeacher, current, own, active, proposalState, projectState, started, visible, fmt, relFor, receivedRubric } from "./model.js";
 import { $, icon, esc, btn, note, head, empty } from "./ui.js";
 import { portalLink, coverageHTML } from "./views/components.js";
 import { rubricsView, proposalsView, formView, detailView, receivedView, reviewView } from "./views/propuestas.js";
-import { projectsView, projectView } from "./views/proyectos.js";
+import { projectsView, projectView, liveProject } from "./views/proyectos.js";
 import { agendaView, calendarEvents, calendarMarkup } from "./views/calendario.js";
 import { academicHub, courseCards, coursesPage, coursePage, campusOverview, facultyHome } from "./views/inicio.js";
 const conversations = new Map();
@@ -101,8 +101,8 @@ function render() {
     const view = route.split('/')[0];
     updateNavigation(view);
     let html = '';
-    if (db.demo === false && ['project', 'assistant'].includes(view))
-        html = empty('Disponible en los siguientes pasos', 'La confirmación y el seguimiento completo del proyecto se habilitarán en el paso 4.') + btn('Volver a rúbricas', 'nav', 'rubrics', 'primary');
+    if (db.demo === false && view === 'assistant')
+        html = empty('Disponible en los siguientes pasos', 'El asistente se habilitará en los siguientes pasos.') + btn('Volver a mis proyectos', 'nav', 'projects', 'primary');
     else if (view === 'agenda')
         html = agendaView();
     else if (view === 'assistant')
@@ -288,7 +288,7 @@ function toolButton(action, label, symbol, extra = '') {
 function academicAlerts() {
     const alerts = [];
     for (const n of (db.activity || []).filter(n => n.to.includes(db.profile)).slice().reverse()) {
-        alerts.push({ ...n, action: isTeacher() ? 'review-open' : 'detail-open', id: isTeacher() ? n.pid + '|' + n.rid : n.pid });
+        alerts.push(n.project ? { ...n, action: 'project-open', id: n.project } : { ...n, action: isTeacher() ? 'review-open' : 'detail-open', id: isTeacher() ? n.pid + '|' + n.rid : n.pid });
     }
     // Recordatorios del calendario: eventos de hoy y de los próximos 3 días.
     // La clave identifica el evento para recordar si el usuario ya lo leyó.
@@ -313,7 +313,9 @@ function openAlerts() {
     showModal('Notificaciones', alerts.length ? alerts.map(a => `<div class="rail-row"><strong>${esc(a.title)}</strong> ${read.includes(a.key) ? '' : '<small class="unread">Sin leer</small>'}<p>${esc(a.detail)}</p>${portalLink('Abrir', a.action, a.id)}</div>`).join('') : '<p>No tienes avisos ni vencimientos próximos.</p>', alerts.some(a => !read.includes(a.key)) ? btn('Marcar todas como leídas', 'read-alerts', '', 'primary') : '');
 }
 function peopleContext() {
-    const [view, id, rid] = route.split('/');
+    const [view, routeId, rid] = route.split('/');
+    // En el módulo real la ruta de seguimiento usa el ID del proyecto; el contexto se arma con su propuesta.
+    const id = view === 'project' && db.demo === false ? liveProject(routeId)?.proposalId : routeId;
     const specific = ['detail', 'review', 'project'].includes(view);
     const proposals = db.proposals.filter(p => visible(p) && (!specific || p.id === id));
     const linked = proposals.flatMap(p => active(p).map(rel => ({ p, rel, r: rubric(rel.rubric) })))
@@ -456,15 +458,18 @@ function projectAction(id, rid, action) {
     const p = proposal(id), rel = p && relFor(p, rid);
     if (!p || !isTeacher() || !rel || rubric(rid)?.teacher !== db.profile || rel.decision !== 'APROBADA' || rel.withdrawn || rel.cancelled || ['CANCELADO', 'FINALIZADO'].includes(projectState(p)))
         return toast('Esta acción no está disponible para tu perfil.', true);
-    if (action === 'evaluate') {
-        if (projectState(p) !== 'EN_EVALUACION')
-            return toast('La rúbrica se marca como evaluada durante la evaluación.', true);
-        return change('projectAction', { pid: id, rid, action }, 'Rúbrica marcada como evaluada.');
-    }
-    else {
-        const remain = projectRubrics(p).length - 1;
-        showModal('Cancelar mi rúbrica', `<p>${esc(rubric(rid).title)}</p>${note(remain < 2 ? 'El proyecto quedará CANCELADO' : 'El proyecto continuará', remain < 2 ? 'Quedarán menos de dos rúbricas activas.' : 'Se retirará tu rúbrica y se recalcularán las fechas con las restantes.', 'warning')}`, btn('Volver', 'close-modal') + btn('Confirmar cancelación', 'cancel-confirm', id + '|' + rid, 'danger'));
-    }
+    if (projectState(p) !== 'EN_EVALUACION')
+        return toast('La rúbrica se marca como evaluada durante la evaluación.', true);
+    return change('projectAction', { pid: id, rid, action }, 'Rúbrica marcada como evaluada.');
+}
+function deliverableRow(d = {}) {
+    return `<div class="form-grid deliverable-row" ${d.id ? `data-id="${esc(d.id)}"` : ''}><div class="field"><label>Nombre del entregable<input data-field="name" maxlength="120" value="${esc(d.name || '')}"></label></div><div class="field"><label>Fecha<input data-field="date" type="date" value="${esc(d.date || '')}"></label>${btn('Quitar', 'schedule-remove', '', 'small secondary')}</div></div>`;
+}
+function openSchedule(pid, rid) {
+    const p = liveProject(pid), r = p?.rubrics.find(x => x.rubricId === rid);
+    if (!p || !r || r.teacherId !== db.profile || p.status !== 'PENDIENTE_INICIO')
+        return toast('Las fechas solo se ajustan en tu rúbrica antes de la ejecución.', true);
+    showModal('Ajustar fechas y entregables', `<div id="modalError" class="error-box notice danger" role="alert"></div><p>${esc(r.title)} · ${esc(r.courseName)}</p><div class="form-grid"><div class="field"><label for="scheduleStart">Fecha de inicio *</label><input type="date" id="scheduleStart" value="${esc(r.startDate)}" required></div><div class="field"><label for="scheduleEnd">Fecha de fin *</label><input type="date" id="scheduleEnd" value="${esc(r.endDate)}" required></div></div><h3>Entregables</h3><p class="small muted">Cada entregable necesita nombre y una fecha dentro del rango de tu rúbrica.</p><div id="scheduleRows">${r.deliverables.map(deliverableRow).join('')}</div>${btn('Añadir entregable', 'schedule-add', '', 'small secondary')}${note('Fechas por rúbrica', 'Solo modificas tu rúbrica. Quedarán bloqueadas cuando el proyecto entre en ejecución.')}`, btn('Volver', 'close-modal') + btn('Guardar cambios', 'project-schedule-save', pid + '|' + rid, 'primary'), true);
 }
 function openRubric(id) {
     if (!isTeacher())
@@ -545,7 +550,7 @@ document.addEventListener('click', async (e) => {
     else if (a === 'detail-open')
         nav('detail/' + id);
     else if (a === 'project-open')
-        nav(db.demo === false ? 'projects' : 'project/' + id);
+        nav('project/' + (db.demo === false && !liveProject(id) ? proposal(id)?.projectId || id : id));
     else if (a === 'review-open')
         nav('review/' + parts[0] + '/' + parts[1]);
     else if (a === 'edit-proposal') {
@@ -584,10 +589,29 @@ document.addEventListener('click', async (e) => {
             start:value('#adjustStart'), end:value('#adjustEnd')}, 'Fechas actualizadas en el calendario.');
     else if (a === 'evaluate')
         projectAction(...parts, 'evaluate');
-    else if (a === 'cancel-rubric')
-        projectAction(...parts, 'cancel');
-    else if (a === 'cancel-confirm') {
-        await change('projectAction', { pid: parts[0], rid: parts[1], action: 'cancel' }, 'Cancelación registrada.');
+    else if (a === 'project-confirm')
+        showModal('Confirmar inicio del proyecto', `<div id="modalError" class="error-box notice danger" role="alert"></div><p>${esc(liveProject(id)?.title)}</p>${note('Esta acción es definitiva', 'Las rúbricas rechazadas o caducadas quedarán fuera, la propuesta ya no podrá editarse y el servidor volverá a validar las matrículas.', 'warning')}`, btn('Volver', 'close-modal') + btn('Confirmar inicio', 'project-confirm-save', id, 'primary'));
+    else if (a === 'project-confirm-save')
+        await change('projectAction', { action: 'confirm', projectId: id }, 'Inicio del proyecto confirmado.');
+    else if (a === 'project-schedule')
+        openSchedule(...parts);
+    else if (a === 'schedule-add')
+        $('#scheduleRows').insertAdjacentHTML('beforeend', deliverableRow());
+    else if (a === 'schedule-remove')
+        el.closest('.deliverable-row')?.remove();
+    else if (a === 'project-schedule-save')
+        await change('projectAction', { action: 'updateSchedule', projectId: parts[0], rubricId: parts[1], startDate: value('#scheduleStart'), endDate: value('#scheduleEnd'),
+            deliverables: [...document.querySelectorAll('#scheduleRows .deliverable-row')].map(row => ({ id: row.dataset.id || undefined, name: row.querySelector('[data-field="name"]').value, date: row.querySelector('[data-field="date"]').value })) }, 'Fechas y entregables actualizados. El equipo y los demás profesores recibieron un aviso.');
+    else if (a === 'project-evaluate')
+        showModal('Marcar rúbrica como evaluada', `<div id="modalError" class="error-box notice danger" role="alert"></div><p>${esc(liveProject(parts[0])?.rubrics.find(r => r.rubricId === parts[1])?.title)}</p>${note('Sin registro de notas', 'Solo indica que terminaste de evaluar tu rúbrica. Las notas se registran fuera del módulo. Cuando todas las rúbricas estén evaluadas, el proyecto finalizará.')}`, btn('Volver', 'close-modal') + btn('Marcar como evaluada', 'project-evaluate-save', id, 'primary'));
+    else if (a === 'project-evaluate-save')
+        await change('projectAction', { action: 'evaluate', projectId: parts[0], rubricId: parts[1] }, 'Rúbrica marcada como evaluada.');
+    else if (a === 'project-cancel')
+        showModal('Cancelar proyecto excepcionalmente', `<div id="modalError" class="error-box notice danger" role="alert"></div><p>${esc(liveProject(id)?.title)}</p>${note('Cancela el proyecto completo', 'Úsalo solo en casos extremos, como el abandono del grupo o de un docente. No se puede deshacer y se avisará a todo el equipo y a los demás profesores con el motivo.', 'warning')}<div class="field"><label for="cancelReason">Motivo obligatorio *</label><textarea id="cancelReason" maxlength="2000" required></textarea></div>`, btn('Volver', 'close-modal') + btn('Cancelar proyecto', 'project-cancel-save', id, 'danger'));
+    else if (a === 'project-cancel-save') {
+        if (!value('#cancelReason').trim())
+            return modalError('Escribe el motivo de la cancelación.');
+        await change('projectAction', { action: 'cancel', projectId: id, reason: value('#cancelReason') }, 'Proyecto cancelado. Se avisó a los involucrados.');
     }
     else if (a === 'rubric-detail')
         showRubricDetail(id);

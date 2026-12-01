@@ -22,7 +22,14 @@ function extraEvents() {
             });
         }
     }
-    for (const p of db.proposals.filter(visibleProject)) {
+    if (db.demo === false) {
+        // Módulo real: entregables vigentes del proyecto (paso 4), incluidos los ajustes del profesor.
+        for (const p of (db.projects || []).filter(p => p.status !== 'CANCELADO'))
+            for (const r of p.rubrics)
+                for (const d of r.deliverables)
+                    events.push({ day: d.date, level: 'Importante', title: 'Entrega · ' + d.name, context: p.title, action: 'project-open', id: p.id });
+    }
+    else for (const p of db.proposals.filter(visibleProject)) {
         if (projectState(p) === 'CANCELADO')
             continue;
         for (const d of (p.deliverables || []).filter(d => projectRubrics(p).some(r => r.rubric === d.rubric)))
@@ -62,7 +69,14 @@ function agendaView() {
 }
 function calendarEvents() {
     const events = [];
-    for (const p of db.proposals.filter(visibleProject)) {
+    if (db.demo === false) {
+        // Módulo real: fechas de inicio y fin por rúbrica guardadas en el proyecto.
+        for (const p of (db.projects || []).filter(p => p.status !== 'CANCELADO'))
+            for (const r of p.rubrics.filter(r => !isTeacher() || r.teacherId === db.profile))
+                for (const [day, title] of [[r.startDate, p.confirmed ? 'Inicio' : 'Inicio previsto'], [r.endDate, 'Fin previsto']])
+                    if (day) events.push({ day, level: 'Importante', title: title + ' · ' + r.title, context: p.title, action: 'project-open', id: p.id });
+    }
+    else for (const p of db.proposals.filter(visibleProject)) {
         if (projectState(p) === 'CANCELADO')
             continue;
         for (const rel of projectRubrics(p)) {

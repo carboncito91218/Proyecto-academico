@@ -31,7 +31,11 @@ export async function execute(operation, input) {
         snapshot = { ...snapshot, collapsed: input };
         return { snapshot };
     }
-    if (['saveProposal', 'review', 'projectAction'].includes(operation)) {
+    if (operation === 'projectAction' && input.projectId) {
+        const project = snapshot.projects?.find(p => p.id === input.projectId);
+        input = { ...input, version: input.version ?? project?.version };
+    }
+    else if (['saveProposal', 'review', 'projectAction'].includes(operation)) {
         const proposal = snapshot.proposals.find(p => p.id === (input.pid || input.id));
         input = { ...input, version: input.version ?? proposal?.version };
     }

@@ -197,8 +197,6 @@ function projectAction({ pid, rid, action, start, end }) {
         demand(projectState(p) === 'EN_EVALUACION', 'El proyecto debe estar en evaluación.');
         rel.evaluated = true;
     }
-    else if (action === 'cancel')
-        rel.cancelled = true;
     else
         throw new Error('Acción de proyecto desconocida.');
 }

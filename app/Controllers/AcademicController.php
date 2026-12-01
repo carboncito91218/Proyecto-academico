@@ -6,6 +6,7 @@ use App\Models\RuleViolation;
 use App\Services\CurrentUser;
 use App\Services\RubricService;
 use App\Services\ProposalService;
+use App\Services\ProjectService;
 use App\Models\{ProposalRepository, RubricRepository, Transaction};
 final class AcademicController
 {
@@ -28,7 +29,9 @@ final class AcademicController
         $pdo = $this->pdo;
         $service = new RubricService($pdo, $this->academic);
         $proposals = new ProposalService($pdo, $this->academic);
+        $projects = new ProjectService($pdo, $this->academic);
         $proposals->expire();
+        $projects->syncProjectStates();
         if ($method === 'POST' && $operation === 'candidates') {
             $candidates = $proposals->candidates($actor, $input);
             return array_map(fn($s) => ['id' => $s['id'], 'name' => $s['name'], 'program' => $s['program'], 'courses' => $s['courseIds']], $candidates);
@@ -55,8 +58,21 @@ final class AcademicController
                     $result = $proposals->review($actor, $input);
                     break;
                 case 'projectAction':
-                    if (($input['action'] ?? '') !== 'withdraw') throw new RuleViolation('La confirmación y seguimiento se habilitarán en el paso 4.', 409);
-                    $result = $proposals->withdraw($actor, $input);
+                    $action = $input['action'] ?? '';
+                    if ($action === 'withdraw') {
+                        $result = $proposals->withdraw($actor, $input);
+                        break;
+                    }
+                    $project = $this->text($input, 'projectId');
+                    $version = $input['version'] ?? null;
+                    if (!is_int($version)) throw new RuleViolation('Versión del proyecto inválida. Recarga la pantalla.', 409);
+                    $result = match ($action) {
+                        'confirm' => $projects->confirmProjectStart($actor, $project, $version),
+                        'updateSchedule' => $projects->updateProjectRubricSchedule($actor, $project, $this->text($input, 'rubricId'), $input, $version),
+                        'evaluate' => $projects->evaluateProjectRubric($actor, $project, $this->text($input, 'rubricId'), $version),
+                        'cancel' => $projects->cancelProjectExceptionally($actor, $project, $this->text($input, 'reason'), $version),
+                        default => throw new RuleViolation('Acción de proyecto no disponible.', 422),
+                    };
                     break;
                 case 'readAlerts':
                     if (!is_array($input['keys'] ?? null)) throw new RuleViolation('Avisos inválidos.');
@@ -74,6 +90,12 @@ final class AcademicController
             return ['snapshot' => $this->snapshot($pdo, $service, $actor, $today, $session), 'result' => $result, 'warnings' => $warnings];
         }
         throw new RuleViolation('Método no disponible.', 405);
+    }
+    private function text(array $input, string $field): string
+    {
+        $value = $input[$field] ?? '';
+        if (!is_string($value)) throw new RuleViolation('Texto inválido en ' . $field . '.');
+        return $value;
     }
     private function sessionInfo(array $session): array
     {
@@ -107,7 +129,8 @@ final class AcademicController
             return array_merge($this->sessionInfo($session), $repository->alerts($actor['id']), [
                 'demo' => false, 'date' => $today, 'periodo' => $this->academic->period(), 
                 'students' => $people, 'teachers' => $teachers, 'courses' => $this->academic->courses(), 
-                'rubrics' => array_values($rubrics), 'proposals' => $proposals, 
+                'rubrics' => array_values($rubrics), 'proposals' => $proposals,
+                'projects' => (new ProjectService($pdo, $this->academic))->snapshot($actor),
             ]);
         });
     }

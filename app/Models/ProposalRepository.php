@@ -130,6 +130,8 @@ final class ProposalRepository
     {
         $proposal = $this->get($id);
         if ($proposal['draft']) return;
+        // Blindaje del paso 4: un proyecto confirmado o cerrado ya no se recalcula desde la propuesta.
+        if ($proposal['born'] && ($proposal['confirmed'] || $proposal['projectStatus'] !== 'PENDIENTE_INICIO')) return;
         $active = array_filter($proposal['relations'], fn($r) => !$r['withdrawn']);
         $approved = array_filter($active, fn($r) => $r['decision'] === 'APROBADA');
         $terminal = array_filter($active, fn($r) => in_array($r['decision'], ['RECHAZADA', 'CADUCADA'], true));
@@ -140,20 +142,12 @@ final class ProposalRepository
         $this->query('UPDATE propuestas SET estado_id=(SELECT id FROM estados_propuesta WHERE codigo=?) WHERE id=?', [$state, $id]);
         if (count($approved) < 2) return;
         $this->query("INSERT INTO proyectos(id,propuesta_id,estado_id) VALUES (?,?,(SELECT id FROM estados_proyecto WHERE codigo='PENDIENTE_INICIO')) ON CONFLICT(propuesta_id) DO NOTHING", [Id::new(), $id]);
-        $project = $this->query('SELECT id FROM proyectos WHERE propuesta_id=?', [$id])->fetchColumn();
-        foreach ($approved as $link) {
-            $this->query('INSERT INTO proyecto_rubrica(proyecto_id,propuesta_id,rubrica_id) VALUES (?,?,?) ON CONFLICT DO NOTHING', [$project, $id, $link['rubric']]);
-        }
-        // Las fechas propuestas antes de la segunda aprobación se materializan al nacer el proyecto.
+        $projects = new ProjectRepository($this->pdo);
+        $project = $projects->idForProposal($id);
+        // Solo participan las rúbricas aprobadas. Los ajustes de fechas y entregables ya hechos se conservan.
         foreach ($proposal['relations'] as $link) {
-            $this->query('DELETE FROM entregables WHERE proyecto_id=? AND rubrica_id=?', [$project, $link['rubric']]);
-            if ($link['decision'] !== 'APROBADA') {
-                $this->query('DELETE FROM proyecto_rubrica WHERE proyecto_id=? AND rubrica_id=?', [$project, $link['rubric']]);
-            }
-        }
-        foreach ($proposal['deliverables'] as $delivery) {
-            $this->query('INSERT INTO entregables(id,proyecto_id,rubrica_id,nombre,fecha) VALUES (?,?,?,?,?)', 
-                [$delivery['id'], $project, $delivery['rubric'], $delivery['title'], $delivery['date']]);
+            if (!$link['withdrawn'] && $link['decision'] === 'APROBADA') $projects->materialize($project, $id, $link);
+            else $projects->remove($project, $link['rubric']);
         }
     }
 
@@ -209,7 +203,7 @@ final class ProposalRepository
             }
             $reference = json_decode($row['referencia'], true);
             if (!is_array($reference)) continue;
-            $alerts[] = ['key' => $row['id'], 'pid' => $reference['pid'], 'rid' => $reference['rid'], 'title' => $row['titulo'], 'detail' => $row['detalle'], 'to' => [$user]];
+            $alerts[] = ['key' => $row['id'], 'pid' => $reference['pid'], 'rid' => $reference['rid'], 'project' => $reference['project'] ?? null, 'title' => $row['titulo'], 'detail' => $row['detalle'], 'to' => [$user]];
             if ($row['leida_at'] !== null) $read[] = $row['id'];
         }
         return ['activity' => $alerts, 'readAlerts' => [$user => $read]];

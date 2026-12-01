@@ -71,9 +71,9 @@ function detailView(id) {
         decisions: p.relations.map(r => relationHTML(p, r, true)).join(''),
         teamIcon: icon('users'),
         members: membersHTML(p),
-        status: ps === 'APROBADA' ? note('Propuesta aprobada', hasObservation(p) ? 'Hay una observación por subsanar antes de confirmar.' : responses(p) < active(p).length ? 'Ya hay dos aprobaciones, pero falta la respuesta de todos los profesores.' : 'Todas las respuestas están registradas. El proyecto quedó pendiente de inicio. La confirmación se habilitará en el paso 4.', 'success') : ps === 'RECHAZADA' ? note('No se alcanzarán dos aprobaciones', 'En este prototipo, el equipo debe presentar una nueva propuesta.', 'warning') : note('Propuesta en revisión', 'Consulta las decisiones y corrige según el feedback antes de iniciar.'),
+        status: ps === 'APROBADA' ? note('Propuesta aprobada', hasObservation(p) ? 'Hay una observación por subsanar antes de confirmar.' : responses(p) < active(p).length ? 'Ya hay dos aprobaciones, pero falta la respuesta de todos los profesores.' : 'Todas las respuestas están registradas. El proyecto quedó pendiente de inicio: el líder lo confirma desde el seguimiento.', 'success') : ps === 'RECHAZADA' ? note('No se alcanzarán dos aprobaciones', 'En este prototipo, el equipo debe presentar una nueva propuesta.', 'warning') : note('Propuesta en revisión', 'Consulta las decisiones y corrige según el feedback antes de iniciar.'),
         edit: canEdit ? btn(p.draft ? 'Editar borrador' : 'Editar y reenviar', 'edit-proposal', p.id, 'block secondary') : '',
-        tracking: db.demo !== false && p.born ? btn('Ver seguimiento', 'project-open', p.id, 'block primary') : '',
+        tracking: p.born ? btn('Ver seguimiento', 'project-open', db.demo === false ? p.projectId : p.id, 'block primary') : '',
         create: ps === 'RECHAZADA' ? btn('Nueva propuesta', 'nav', 'rubrics', 'block primary') : '',
         permissions: !own(p) ? note('Vista de integrante', 'Puedes consultar el equipo, el feedback y el seguimiento. Las acciones de envío e inicio corresponden al líder.') : ''
     });

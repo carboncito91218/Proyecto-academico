@@ -1,7 +1,7 @@
 <?php
 declare(strict_types = 1);
 namespace App\Services;
-use App\Models\{AcademicProvider, Id, RuleViolation, Transaction, ProposalRepository, RubricRepository};
+use App\Models\{AcademicProvider, Id, RuleViolation, Transaction, ProjectRepository, ProposalRepository, RubricRepository};
 use PDO;
 final class ProposalService
 {
@@ -43,9 +43,13 @@ final class ProposalService
     {
         if (($input['version'] ?? null) !== $proposal['version']) throw new RuleViolation('La propuesta cambió. Recarga la pantalla y revisa los cambios antes de continuar.', 409);
     }
+    private function closedProject(array $proposal): bool
+    {
+        return $proposal['born'] && ($proposal['confirmed'] || $proposal['projectStatus'] !== 'PENDIENTE_INICIO');
+    }
     private function editable(array $proposal): void
     {
-        if ($proposal['confirmed'] || $proposal['status'] === 'RECHAZADA') throw new RuleViolation('La propuesta está cerrada para modificaciones.', 409);
+        if ($this->closedProject($proposal) || $proposal['status'] === 'RECHAZADA') throw new RuleViolation('La propuesta está cerrada para modificaciones.', 409);
     }
     private function leader(array $actor, array $proposal): void
     {
@@ -222,8 +226,7 @@ final class ProposalService
             $decision = $input['decision'] ?? '';
             if (!in_array($decision, ['APROBADA', 'OBSERVADA', 'RECHAZADA'], true)) throw new RuleViolation('Decisión inválida.');
             if ($link['decision'] === 'APROBADA' && $decision !== 'APROBADA' && $proposal['born']) {
-                $approvals = count(array_filter($proposal['relations'], fn($r) => !$r['withdrawn'] && $r['decision'] === 'APROBADA'));
-                if ($approvals <= 2) throw new RuleViolation('La revocación dejaría el proyecto con menos de dos aprobaciones. Esta transición está bloqueada hasta definir su tratamiento.', 409);
+                throw new RuleViolation('El proyecto ya nació: no se puede revocar una aprobación ni retirar la rúbrica. Ante un caso extremo, usa la cancelación excepcional del proyecto.', 409);
             }
             $before = $link;
             $link['feedback'] = $this->text($input, 'feedback');
@@ -257,6 +260,7 @@ final class ProposalService
             $link['decision'] = $decision;
             $link['reviewedVersion'] = $proposal['contentVersion'];
             $this->proposals->updateLink($link);
+            if ($decision === 'APROBADA' && $proposal['born']) (new ProjectRepository($this->pdo))->syncApproval($proposal['projectId'], $link);
             $this->proposals->history($actor, $proposal, 'propuesta_rubrica', $link['id'], $decision, ['before' => $before, 'after' => $link, 'note' => $link['feedback'] ?: $link['start'] . ' / ' . $link['end']]);
             $this->proposals->notice($proposal, $link, 'decision', 'Rúbrica ' . strtolower($decision), $proposal['members']);
             $this->proposals->recalculate($proposal['id']);
@@ -276,7 +280,7 @@ final class ProposalService
         return Transaction::run($this->pdo, function() use($actor, $input) {
             $proposal = $this->proposals->get($this->id($input['pid'] ?? null), true);
             $this->leader($actor, $proposal);
-            if ($proposal['confirmed']) throw new RuleViolation('El proyecto ya fue confirmado.', 409);
+            if ($this->closedProject($proposal)) throw new RuleViolation('El proyecto ya fue confirmado o cerrado. Sus rúbricas quedaron fijas.', 409);
             $this->version($proposal, $input);
             $link = null;
             $active = [];
@@ -305,7 +309,7 @@ final class ProposalService
             $system = ['id' => 'sistema'];
             foreach ($this->proposals->expiredIds() as $id) {
                 $proposal = $this->proposals->get($id, true);
-                if ($proposal['confirmed']) continue;
+                if ($this->closedProject($proposal)) continue;
                 $this->proposals->bump($proposal);
                 foreach ($proposal['relations'] as $link) {
                     if ($link['withdrawn'] || !in_array($link['decision'], ['PENDIENTE', 'OBSERVADA'], true)) continue;

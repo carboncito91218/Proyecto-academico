@@ -42,7 +42,7 @@ Las peticiones ordinarias requieren sesión. Los POST usan un objeto JSON y la c
 | POST `api.php?op=candidates` | Busca integrantes elegibles por rúbricas seleccionadas. |
 | POST `api.php?op=saveProposal` | Guarda borrador, envía o corrige con versión de concurrencia. |
 | POST `api.php?op=review` | Verifica criterios o decide sobre el vínculo propio del profesor. |
-| POST `api.php?op=projectAction` | Retira un vínculo terminal con `action:'withdraw'`. |
+| POST `api.php?op=projectAction` | `withdraw` retira un vínculo terminal antes de confirmar. Con `{projectId, version}`: `confirm` (líder), `updateSchedule` con `rubricId,startDate,endDate,deliverables:[{name,date}]` (profesor de la rúbrica, solo en `PENDIENTE_INICIO`), `evaluate` con `rubricId` (profesor de la rúbrica, en `EN_EVALUACION`) y `cancel` con `reason` obligatorio (profesor participante, cancela el proyecto completo). |
 | POST `api.php?op=readAlerts` | Marca avisos del destinatario actual como leídos. |
 
 El autor y el rol proceden de la sesión y el proveedor. El antiguo endpoint `profile` y `dev-identity.php` quedan deshabilitados. Las sesiones del selector anterior se invalidan. Las cookies usan HttpOnly y SameSite Strict y activan Secure cuando PHP recibe HTTPS. Las cuentas sembradas tienen `solo_desarrollo` y son rechazadas en producción, incluso con una sesión anterior de desarrollo.
