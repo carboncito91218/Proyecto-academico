@@ -164,7 +164,20 @@ final class ProposalRepository
 
     public function readAlerts(string $user, array $ids): void
     {
-        foreach ($ids as $id) $this->query('UPDATE notificacion_destinatarios SET leida_at=coalesce(leida_at,now()) WHERE usuario_id=? AND notificacion_id=?', [$user, $id]);
+        foreach ($ids as $id) {
+            if (str_starts_with($id, 'cal:')) $this->readCalendarReminder($user, $id);
+            else $this->query('UPDATE notificacion_destinatarios SET leida_at=coalesce(leida_at,now()) WHERE usuario_id=? AND notificacion_id=?', [$user, $id]);
+        }
+    }
+
+    // Un recordatorio del calendario se guarda una sola vez (por su clave) y se marca leído para cada usuario que lo lee.
+    private function readCalendarReminder(string $user, string $key): void
+    {
+        $this->query("INSERT INTO notificaciones(id,clave_deduplicacion,origen,referencia,titulo,detalle) VALUES (?,?,'CALENDARIO',?,'Próximo vencimiento',?) ON CONFLICT(clave_deduplicacion) DO NOTHING",
+            [Id::new(), $key, $key, $key]);
+        $id = $this->query('SELECT id FROM notificaciones WHERE clave_deduplicacion=?', [$key])->fetchColumn();
+        $this->query('INSERT INTO notificacion_destinatarios(notificacion_id,usuario_id,leida_at) VALUES (?,?,now()) ON CONFLICT(notificacion_id,usuario_id) DO UPDATE SET leida_at=coalesce(notificacion_destinatarios.leida_at,now())',
+            [$id, $user]);
     }
 
     public function history(array $actor, array $proposal, string $entity, string $id, string $action, array $data): void
@@ -189,6 +202,11 @@ final class ProposalRepository
         $alerts = [];
         $read = [];
         foreach ($this->query('SELECT n.*,d.leida_at FROM notificaciones n JOIN notificacion_destinatarios d ON d.notificacion_id=n.id WHERE d.usuario_id=? ORDER BY n.creada_at,n.id', [$user])->fetchAll() as $row) {
+            // Los recordatorios del calendario los calcula la interfaz; aquí solo se informa cuáles ya se leyeron.
+            if ($row['origen'] === 'CALENDARIO') {
+                if ($row['leida_at'] !== null) $read[] = $row['clave_deduplicacion'];
+                continue;
+            }
             $reference = json_decode($row['referencia'], true);
             if (!is_array($reference)) continue;
             $alerts[] = ['key' => $row['id'], 'pid' => $reference['pid'], 'rid' => $reference['rid'], 'title' => $row['titulo'], 'detail' => $row['detalle'], 'to' => [$user]];

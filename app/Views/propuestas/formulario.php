@@ -14,7 +14,7 @@
 <label for="proposalDescription">Descripción</label>
 <textarea id="proposalDescription" name="description" placeholder="Explica el problema y qué propone resolver tu equipo.">{{description}}</textarea>
 </div>
-</section>{{evidence}}<section class="card">
+</section>{{attachments}}{{evidence}}<section class="card">
 <div class="card-title">
 <div>
 <h2>Equipo de trabajo</h2>

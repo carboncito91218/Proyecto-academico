@@ -60,7 +60,11 @@ final class AcademicController
                     break;
                 case 'readAlerts':
                     if (!is_array($input['keys'] ?? null)) throw new RuleViolation('Avisos inválidos.');
-                    foreach ($input['keys'] as $key) if (!\App\Models\Id::valid($key)) throw new RuleViolation('Aviso inválido.');
+                    // Avisos de propuestas usan UUID; recordatorios del calendario usan "cal:fecha:título:referencia".
+                    foreach ($input['keys'] as $key) {
+                        $calendar = is_string($key) && str_starts_with($key, 'cal:') && strlen($key) <= 500;
+                        if (!\App\Models\Id::valid($key) && !$calendar) throw new RuleViolation('Aviso inválido.');
+                    }
                     Transaction::run($pdo, fn() => (new ProposalRepository($pdo))->readAlerts($actor['id'], $input['keys']));
                     $result = null;
                     break;

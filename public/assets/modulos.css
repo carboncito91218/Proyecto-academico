@@ -6,7 +6,60 @@
 
 
 .criteria-scroll { max-width: 100%; min-width: 0; overflow-x: auto; }
-.rubric-card:has(.criteria-table) { min-width: 0; }
+.rubric-card { min-width: 0; overflow-wrap: anywhere; }
+.rubric-card-actions { margin-top: auto; padding-top: 12px; }
+.rubric-card .rubric-summary { border-top: 1px solid #dce4ee; padding-top: 12px; margin: 0; color: #38536b; font-weight: 600; font-size: 14px; }
+.rubric-detail-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    margin: 12px 0 8px;
+    padding: 8px 14px;
+    border: 1px solid #adc5ea;
+    border-radius: 8px;
+    background: #edf4ff;
+    color: #174783;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.rubric-detail-trigger:hover { border-color: #739ad2; background: #dfebff; }
+.attachment-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.attachment-heading small, .attachment-list small, .attachment-local { color: #68655f; }
+.attachment-drop { display: grid; justify-items: center; gap: 16px; padding: 32px 12px; border: 1px dashed #aaa59a; border-radius: 6px; background: #faf9f6; text-align: center; }
+.attachment-drop.dragging { border-color: #82673f; background: #f1ebdf; }
+.attachment-list { list-style: none; margin: 0; padding: 0; }
+.attachment-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; margin-top: 8px; border-top: 1px solid #dee6ef; }
+.attachment-type { padding: 6px 7px; border: 1px solid #d8d5cf; border-radius: 4px; background: #f7f6f3; color: #54504a; font-size: 12px; }
+.attachment-pdf { border-color: #e4c9c3; background: #fbf3f1; color: #913f34; }
+.attachment-name a { color: #224469; text-decoration: underline; text-underline-offset: 3px; }
+.attachment-name a:hover { color: #132d46; }
+.attachment-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.attachment-name small { display: block; }
+.attachment-list button { color: #655f58; background: transparent; border: 0; padding: 6px; cursor: pointer; }
+.rubric-detail-trigger:active { background: #d2e2fb; }
+.rubric-detail-trigger:focus-visible { outline: 3px solid #245ab3; outline-offset: 2px; }
+.rubric-detail-trigger svg, .rubric-detail-meta svg { width: 17px; height: 17px; flex: none; }
+.rubric-detail { display: grid; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.rubric-detail .course-tag { justify-self: start; }
+.rubric-detail-meta { display: flex; flex-wrap: wrap; gap: 8px 20px; color: #425970; font-size: 14px; }
+.rubric-detail-meta span { display: inline-flex; gap: 7px; align-items: center; }
+.rubric-detail .rubric-description { margin: 0; white-space: pre-line; }
+.rubric-detail .criteria-table { line-height: 1.5; }
+.rubric-detail .criteria-table tbody th { width: 28%; }
+.rubric-detail .criteria-table td:last-child { width: 7.5rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+    .rubric-detail .criteria-table, .rubric-detail .criteria-table :is(caption, tbody, tfoot) { display: block; }
+    .rubric-detail .criteria-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .rubric-detail .criteria-table tr { display: grid; padding: 12px; border-top: 1px solid #d3dde5; gap: 4px; }
+    .rubric-detail .criteria-table tr :is(th, td) { width: auto; padding: 0; border: 0; }
+    .rubric-detail .criteria-table td:last-child { width: auto; }
+    .rubric-detail .criteria-table tbody td:last-child::before { content: 'Puntaje máximo · '; }
+    .rubric-detail .criteria-table tfoot tr { display: flex; justify-content: space-between; }
+}
 .criteria-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .criteria-table caption { text-align: left; font-weight: 700; padding: 10px 0; }
 .criteria-table :is(th, td) { padding: 8px; border: 1px solid #d3dde5; text-align: left; vertical-align: top; white-space: normal; overflow-wrap: anywhere; }

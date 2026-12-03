@@ -34,15 +34,26 @@ function totalScore(rows) {
     return rows.reduce((sum, row) => sum + Math.round(row.maxScore * precision), 0) / precision;
 }
 
+function hasScores(rows) {
+    return rows.length > 0 && rows.every(row => scoreUnits(row.maxScore) !== null);
+}
+
+export function criteriaSummary(rubric) {
+    const rows = readCriteria(rubric);
+    if (!rows.length) return 'Sin criterios registrados';
+    const count = rows.length === 1 ? '1 criterio' : rows.length + ' criterios';
+    const points = totalScore(rows);
+    return count + ' · ' + (hasScores(rows) ? format.format(points) + (points === 1 ? ' punto' : ' puntos') : 'Puntaje sin asignar');
+}
+
 export function criteriaTable(rubric) {
     const rows = readCriteria(rubric);
-    const hasScores = rows.length > 0 && rows.every(row => scoreUnits(row.maxScore) !== null);
     const body = rows.map(({ name, description, maxScore }) => `<tr><th scope="row">${esc(name)}</th>
         <td>${esc(description || '—')}</td><td>${scoreUnits(maxScore) !== null ? format.format(Number(maxScore)) : 'Sin asignar'}</td></tr>`).join('');
     return `<div class="criteria-scroll"><table class="criteria-table"><caption>Criterios de evaluación</caption>
         <thead><tr><th scope="col">Criterio</th><th scope="col">Descripción</th><th scope="col">Puntaje máximo</th></tr></thead>
         <tbody>${body}</tbody><tfoot><tr><th colspan="2" scope="row">Total</th>
-        <td>${hasScores ? format.format(totalScore(rows)) + ' de 20 puntos' : 'Sin asignar'}</td></tr></tfoot></table></div>`;
+        <td>${hasScores(rows) ? format.format(totalScore(rows)) + ' de 20 puntos' : 'Sin asignar'}</td></tr></tfoot></table></div>`;
 }
 
 function editorRow(row = {}) {

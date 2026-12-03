@@ -1,5 +1,6 @@
 import { rubricDeadlineField, bindRubricDeadline, showRubricDeadlineFeedback } from './views/rubric-deadline.js';
 import { bindTeamPicker } from './views/team-picker.js';
+import { bindAttachments, clearAttachments } from './views/adjuntos.js';
 import { criteriaTable, criteriaEditor, bindCriteriaEditor, criteriaPayload } from './views/criteria.js';
 import { screen } from './ui.js';
 import { execute, read, candidates } from './data/adapter.js';
@@ -64,7 +65,7 @@ function toast(msg, error = false) {
     toastTimer = setTimeout(() => $('#toastRoot').innerHTML = '', 5000);
 }
 async function nav(dest) {
-    if (db.demo === false && ['rubrics', 'proposals', 'received', 'projects', 'detail', 'review', 'project'].includes(dest.split('/')[0])) {
+    if (db.demo === false && ['rubrics', 'proposals', 'received', 'projects', 'agenda', 'detail', 'review', 'project'].includes(dest.split('/')[0])) {
         try { setSnapshot(await read()); }
         catch (error) { toast(error.message, true); return; }
     }
@@ -72,6 +73,7 @@ async function nav(dest) {
         railOpen = false;
     if (!facultyLayout() && compactIndex.matches) setDrawer(false);
     closeModal();
+    if (route === 'form' && dest !== 'form') clearAttachments();
     route = dest;
     document.body.classList.remove('mobile-open');
     render();
@@ -99,7 +101,7 @@ function render() {
     const view = route.split('/')[0];
     updateNavigation(view);
     let html = '';
-    if (db.demo === false && ['project', 'agenda', 'assistant'].includes(view))
+    if (db.demo === false && ['project', 'assistant'].includes(view))
         html = empty('Disponible en los siguientes pasos', 'La confirmación y el seguimiento completo del proyecto se habilitarán en el paso 4.') + btn('Volver a rúbricas', 'nav', 'rubrics', 'primary');
     else if (view === 'agenda')
         html = agendaView();
@@ -132,6 +134,7 @@ function render() {
     else
         html = academicHub();
     $('#main').innerHTML = `<div class="breadcrumb" ${view === 'home' || campusPages.has(view) ? 'style="display:none"' : ''}>${icon('home')}<button data-action="nav" data-id="home">Mis proyectos</button>${icon('chevron')}<span>${esc(viewName(view))}</span></div>${html}`;
+    if (view === 'form' && document.querySelector('.attachment-card')) bindAttachments(showModal, closeModal);
     if (view === 'form') bindTeamPicker(() => {
         const p = editing ? proposal(editing) : null;
         return { leader: p?.leader || db.profile, ids: p && !p.draft ? active(p).map(r => r.rubric) : selected, members: formMembers };
@@ -287,15 +290,15 @@ function academicAlerts() {
     for (const n of (db.activity || []).filter(n => n.to.includes(db.profile)).slice().reverse()) {
         alerts.push({ ...n, action: isTeacher() ? 'review-open' : 'detail-open', id: isTeacher() ? n.pid + '|' + n.rid : n.pid });
     }
-    for (const e of (db.demo === false ? [] : calendarEvents())) {
-        if ((e.day >= db.date && e.day <= daysAfter(db.date, 3)) || (e.day < db.date && e.title.startsWith('Plazo de revisión')))
-            alerts.push({
-                key: JSON.stringify([e.day, e.title, e.id]),
-                title: e.day < db.date ? 'Revisión vencida' : 'Próximo vencimiento',
-                detail: fmt(e.day) + ' · ' + e.title,
-                action: e.action,
-                id: e.id
-            });
+    // Recordatorios del calendario: eventos de hoy y de los próximos 3 días.
+    // La clave identifica el evento para recordar si el usuario ya lo leyó.
+    const reminderKeys = new Set();
+    for (const e of calendarEvents()) {
+        const key = 'cal:' + e.day + ':' + e.title + ':' + e.id;
+        if (e.day < db.date || e.day > daysAfter(db.date, 3) || reminderKeys.has(key))
+            continue;
+        reminderKeys.add(key);
+        alerts.push({ key, title: 'Próximo vencimiento', detail: fmt(e.day) + ' · ' + e.title, action: e.action, id: e.id });
     }
     return alerts;
 }
@@ -307,7 +310,7 @@ function refreshBell() {
 }
 function openAlerts() {
     const alerts = academicAlerts(), read = db.readAlerts?.[db.profile] || [];
-    showModal('Notificaciones', alerts.length ? alerts.map(a => `<div class="rail-row"><strong>${esc(a.title)}</strong> ${read.includes(a.key) ? '' : '<small class="unread">Sin leer</small>'}<p>${esc(a.detail)}</p>${portalLink('Abrir', a.action, a.id)}</div>`).join('') : '<p>No tienes avisos de propuestas o decisiones.</p>', alerts.some(a => !read.includes(a.key)) ? btn('Marcar todas como leídas', 'read-alerts', '', 'primary') : '');
+    showModal('Notificaciones', alerts.length ? alerts.map(a => `<div class="rail-row"><strong>${esc(a.title)}</strong> ${read.includes(a.key) ? '' : '<small class="unread">Sin leer</small>'}<p>${esc(a.detail)}</p>${portalLink('Abrir', a.action, a.id)}</div>`).join('') : '<p>No tienes avisos ni vencimientos próximos.</p>', alerts.some(a => !read.includes(a.key)) ? btn('Marcar todas como leídas', 'read-alerts', '', 'primary') : '');
 }
 function peopleContext() {
     const [view, id, rid] = route.split('/');
@@ -349,7 +352,7 @@ function renderRail() {
     panel.innerHTML = `<div class="rail-head"><strong>Panel académico</strong>${toolButton('rail-close', 'Cerrar panel', 'close')}</div>
     ${peopleBlock()}
     <section><h2>Gestión del proyecto</h2>${shortcut('rubrics', isTeacher() ? 'Mis rúbricas' : 'Rúbricas disponibles', 'rubric', 'orange')}${shortcut(isTeacher() ? 'received' : 'proposals', isTeacher() ? 'Propuestas recibidas' : 'Mis propuestas', 'proposal', 'gold')}${shortcut('projects', 'Seguimiento', 'project', 'purple')}</section>
-    ${db.demo === false ? '' : `<section><h2>Calendario</h2><div id="railCalendar">${calendarMarkup()}</div></section>`}`;
+    <section><h2>Calendario</h2><div id="railCalendar">${calendarMarkup()}</div></section>`;
 }
 function applyCalendar(action, id) {
     if (action === 'cal-day')
@@ -475,6 +478,20 @@ function openRubric(id) {
     bindRubricDeadline($('#rubricDeadline'), range);
     if (!locked) bindCriteriaEditor($('#criteriaEditor'));
 }
+function showRubricDetail(id) {
+    const r = rubric(id);
+    if (!r) return;
+    const details = `<div class="rubric-detail">
+        <span class="course-tag">${esc(course(r.course).name)}</span>
+        <div class="rubric-detail-meta">
+            <span>${icon('users')}${esc(teacher(r.teacher).name)}</span>
+            <span>${icon('calendar')}Hasta el ${fmt(r.deadline)}</span>
+        </div>
+        ${r.description ? `<p class="rubric-description">${esc(r.description)}</p>` : ''}
+        ${r.criteria?.length ? criteriaTable(r) : '<p class="muted">Sin criterios registrados.</p>'}
+    </div>`;
+    showModal(r.title, details, btn('Cerrar', 'close-modal', '', 'secondary'), true);
+}
 function scenarios() {
     showModal('Escenarios de demostración', `<p>Usa datos de ejemplo para recorrer el prototipo. Elegir un escenario reemplaza los cambios guardados de esta demo.</p><div class="scenario-grid"><button class="scenario-btn" data-action="scenario-load" data-id="pending"><strong>01 · Falta una respuesta</strong><span>Dos aprobaciones y una rúbrica pendiente. El inicio está bloqueado.</span></button><button class="scenario-btn" data-action="scenario-load" data-id="ready"><strong>02 · Listo para iniciar</strong><span>Dos aprobaciones y un rechazo con feedback. El líder puede confirmar.</span></button><button class="scenario-btn" data-action="scenario-load" data-id="coverage"><strong>03 · Matrícula incompleta</strong><span>Falta cobertura de matrícula en una rúbrica aprobada.</span></button><button class="scenario-btn" data-action="scenario-load" data-id="evaluation"><strong>04 · En evaluación</strong><span>Proyecto confirmado. Los profesores pueden marcar su rúbrica como evaluada.</span></button></div><div class="divider"></div><div class="field"><label for="simulationDate">Fecha de simulación</label><input type="date" id="simulationDate" value="${db.date}"><small>Caducidad del periodo · ${fmt(periodo.caducidad)}. Al llegar esa fecha, las revisiones pendientes u observadas caducan y conservan el motivo.</small></div>${btn('Aplicar fecha', 'change-date', '', 'secondary')}<div class="divider"></div>${btn('Restablecer todos los datos', 'reset-demo', '', 'danger')}`, '', true);
 }
@@ -528,7 +545,7 @@ document.addEventListener('click', async (e) => {
     else if (a === 'detail-open')
         nav('detail/' + id);
     else if (a === 'project-open')
-        nav('project/' + id);
+        nav(db.demo === false ? 'projects' : 'project/' + id);
     else if (a === 'review-open')
         nav('review/' + parts[0] + '/' + parts[1]);
     else if (a === 'edit-proposal') {
@@ -572,6 +589,8 @@ document.addEventListener('click', async (e) => {
     else if (a === 'cancel-confirm') {
         await change('projectAction', { pid: parts[0], rid: parts[1], action: 'cancel' }, 'Cancelación registrada.');
     }
+    else if (a === 'rubric-detail')
+        showRubricDetail(id);
     else if (a === 'rubric-create')
         openRubric();
     else if (a === 'rubric-edit')
@@ -722,8 +741,10 @@ document.addEventListener('change', event => {
 document.addEventListener('keydown', e => {
     const modal = $('#modalRoot .modal');
     if (e.key === 'Escape') {
-        if (modal)
+        if (modal) {
+            e.stopImmediatePropagation();
             closeModal();
+        }
         else if (!$('#sidebar').hidden && (!facultyLayout() || matchMedia('(max-width:640px)').matches)) {
             setDrawer(false);
             $('#menuToggle').focus();

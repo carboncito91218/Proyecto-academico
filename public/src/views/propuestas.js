@@ -1,5 +1,6 @@
 import { teamPickerHTML } from './team-picker.js';
-import { criteriaTable } from './criteria.js';
+import { attachmentCard } from './adjuntos.js';
+import { criteriaSummary, criteriaTable } from './criteria.js';
 import { screen } from '../ui.js';
 import { db, rubricOpen, closedReview, hasObservation, editableProposal, eligibleMember, student, teacher, course, rubric, proposal, isTeacher, own, active, responses, proposalState, visible, labels, pill, fmt, relFor, receivedRubric } from "../model.js";
 import { icon, esc, btn, note, head, empty } from "../ui.js";
@@ -13,7 +14,7 @@ function rubricsView() {
         courses: db.courses.map(c => `<option value="${c.id}" ${courseFilter === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join(''),
         count: rs.length,
         filterLabel: mine ? 'en tu espacio' : 'con plazo vigente',
-        rubrics: rs.length ? `<div class="rubric-grid">${rs.map(r => `<article class="rubric-card ${selected.includes(r.id) ? 'selected' : ''}"><div class="row"><span class="course-tag">${esc(course(r.course).name)}</span>${mine ? pill(rubricOpen(r) ? 'ENVIADA' : 'BORRADOR').replace('Enviada', 'Abierta').replace('Borrador', 'Vencida') : icon('rubric')}</div><h3>${esc(r.title)}</h3><div class="rubric-meta"><span>${icon('users')} ${esc(teacher(r.teacher).name)}</span><span>${icon('calendar')} Hasta el ${fmt(r.deadline)}</span></div>${r.description ? `<p class="criteria">${esc(r.description)}</p>` : ''}${criteriaTable(r)}<div style="margin-top:auto">${mine ? btn(receivedRubric(r.id) ? 'Consultar / extender plazo' : 'Editar rúbrica', 'rubric-edit', r.id, 'block secondary') : btn(selected.includes(r.id) ? 'Seleccionada' : 'Seleccionar rúbrica', 'select-rubric', r.id, selected.includes(r.id) ? 'block primary' : 'block secondary')}</div></article>`).join('')}</div>` : empty('No hay rúbricas disponibles', 'Prueba otro curso o revisa los plazos de recepción.'),
+        rubrics: rs.length ? `<div class="rubric-grid">${rs.map(r => `<article class="rubric-card ${selected.includes(r.id) ? 'selected' : ''}"><div class="row"><span class="course-tag">${esc(course(r.course).name)}</span>${mine ? pill(rubricOpen(r) ? 'ENVIADA' : 'BORRADOR').replace('Enviada', 'Abierta').replace('Borrador', 'Vencida') : icon('rubric')}</div><h3>${esc(r.title)}</h3><div class="rubric-meta"><span>${icon('users')} ${esc(teacher(r.teacher).name)}</span><span>${icon('calendar')} Hasta el ${fmt(r.deadline)}</span></div><div class="rubric-card-actions"><p class="rubric-summary">${esc(criteriaSummary(r))}</p><button type="button" class="rubric-detail-trigger" data-action="rubric-detail" data-id="${esc(r.id)}" aria-haspopup="dialog">${icon('rubric')} Ver rúbrica</button>${mine ? btn(receivedRubric(r.id) ? 'Consultar / extender plazo' : 'Editar rúbrica', 'rubric-edit', r.id, 'block secondary') : btn(selected.includes(r.id) ? 'Seleccionada' : 'Seleccionar rúbrica', 'select-rubric', r.id, selected.includes(r.id) ? 'block primary' : 'block secondary')}</div></article>`).join('')}</div>` : empty('No hay rúbricas disponibles', 'Prueba otro curso o revisa los plazos de recepción.'),
         selection: !mine ? `<div class="selection-bar"><div><strong>${selected.length} rúbricas seleccionadas</strong><p>El equipo debe cubrir la matrícula de cada curso.</p></div>${btn('Preparar propuesta', 'new-proposal', '', 'primary', selected.length < 1)}${selected.length < 1 ? '<small>Selecciona al menos una rúbrica para preparar un borrador.</small>' : ''}</div>` : ''
     });
 }
@@ -43,6 +44,7 @@ function formView() {
         proposalIcon: icon('proposal'),
         title: esc(p?.title || ''),
         description: esc(p?.description || ''),
+        attachments: attachmentCard(),
         evidence: evidenceFields(p, ids),
         teamIcon: icon('users'),
         members: teamPickerHTML(),
