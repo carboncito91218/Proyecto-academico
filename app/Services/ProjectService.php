@@ -8,6 +8,8 @@ final class ProjectService
     private ProjectRepository $projects;
     private ProposalRepository $proposals;
     private const OPEN = ['PENDIENTE_INICIO', 'EN_EJECUCION', 'EN_EVALUACION'];
+    public const MAX_FILES = 5;
+    public const MAX_BYTES = 20 * 1024 * 1024;
 
     public function __construct(private PDO $pdo, private AcademicProvider $academic, private ?\Closure $clock = null)
     {
@@ -188,6 +190,9 @@ final class ProjectService
                 $id = is_string($id) && in_array($id, $known, true) && !isset($deliverables[$id]) ? $id : Id::new();
                 $deliverables[$id] = ['id' => $id, 'name' => $name, 'date' => $date];
             }
+            foreach ($rubric['deliverables'] as $known) {
+                if ($known['files'] && !isset($deliverables[$known['id']])) throw new RuleViolation('No se puede quitar «' . $known['name'] . '» porque ya tiene archivos entregados.', 409);
+            }
             $this->projects->bump($project);
             $this->projects->schedule($project['id'], $rubric['rubricId'], $start, $end, array_values($deliverables));
             $after = ['startDate' => $start, 'endDate' => $end, 'deliverables' => array_values($deliverables)];
@@ -199,6 +204,62 @@ final class ProjectService
             $this->advance($this->projects->get($project['id']));
             return $project['id'];
         });
+    }
+
+    /** El equipo entrega un archivo en un entregable: máximo 5 archivos y 20 MB en conjunto por entregable. */
+    public function addDeliverableFile(array $actor, string $projectId, string $deliverableId, int $expectedVersion, array $file): string
+    {
+        if ($actor['role'] !== 'alumno') throw new RuleViolation('Solo los integrantes del equipo entregan archivos.', 403);
+        return Transaction::run($this->pdo, function() use($actor, $projectId, $deliverableId, $expectedVersion, $file) {
+            $project = $this->load($projectId);
+            if (!in_array($actor['id'], $project['members'], true)) throw new RuleViolation('Solo los integrantes del equipo pueden entregar archivos.', 403);
+            if (!$project['confirmed'] || !in_array($project['status'], ['EN_EJECUCION', 'EN_EVALUACION'], true)) throw new RuleViolation('Los archivos se entregan cuando el proyecto está en ejecución o evaluación.', 409);
+            $this->version($project, $expectedVersion);
+            [$rubric, $deliverable] = $this->deliverableOf($project, $this->id($deliverableId, 'entregable'));
+            $name = $this->fileName($file['name'] ?? '');
+            $content = $file['content'] ?? '';
+            if (!is_string($content) || $content === '') throw new RuleViolation('El archivo está vacío.', 422);
+            $size = strlen($content);
+            if (count($deliverable['files']) >= self::MAX_FILES) throw new RuleViolation('Cada entregable admite como máximo ' . self::MAX_FILES . ' archivos.', 422);
+            $used = array_sum(array_column($deliverable['files'], 'size'));
+            if ($used + $size > self::MAX_BYTES) throw new RuleViolation('Los archivos de este entregable no pueden superar 20 MB en conjunto. Quedan ' . $this->megabytes(self::MAX_BYTES - $used) . ' MB.', 422);
+            $this->projects->bump($project);
+            $fileId = $this->projects->addFile($deliverable['id'], $name, $content, $actor['id']);
+            $this->projects->history($actor['id'], $project, 'Archivo entregado', ['deliverable' => $deliverable['id'], 'file' => $name, 'size' => $size]);
+            $this->projects->notice($project, 'project-file:' . $fileId, 'Archivo entregado', $deliverable['name'] . ' · ' . $name . ' (' . $this->megabytes($size) . ' MB)', [$rubric['teacherId']], $rubric['rubricId']);
+            return $project['id'];
+        });
+    }
+
+    /** Descarga: integrantes del equipo y profesores del proyecto. */
+    public function deliverableFile(array $actor, string $fileId): array
+    {
+        $file = $this->projects->file($this->id($fileId, 'archivo'));
+        $project = $this->projects->get($file['proyecto_id']);
+        if (!in_array($actor['id'], $project['members'], true) && !in_array($actor['id'], $this->teachers($project), true)) throw new RuleViolation('No tienes acceso a este archivo.', 403);
+        return $file;
+    }
+
+    private function deliverableOf(array $project, string $id): array
+    {
+        foreach ($project['rubrics'] as $rubric) {
+            foreach ($rubric['deliverables'] as $deliverable) {
+                if ($deliverable['id'] === $id) return [$rubric, $deliverable];
+            }
+        }
+        throw new RuleViolation('El entregable no pertenece a este proyecto.', 404);
+    }
+
+    private function fileName(mixed $raw): string
+    {
+        $name = is_string($raw) ? trim(basename(str_replace('\\', '/', $raw))) : '';
+        if ($name === '' || $this->length($name) > 255) throw new RuleViolation('Nombre de archivo inválido.', 422);
+        return $name;
+    }
+
+    private function megabytes(int $bytes): string
+    {
+        return number_format($bytes / 1048576, 1, '.', '');
     }
 
     public function evaluateProjectRubric(array $actor, string $projectId, string $rubricId, int $expectedVersion): string

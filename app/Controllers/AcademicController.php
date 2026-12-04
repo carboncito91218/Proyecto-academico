@@ -74,6 +74,11 @@ final class AcademicController
                         default => throw new RuleViolation('Acción de proyecto no disponible.', 422),
                     };
                     break;
+                case 'uploadDeliverable':
+                    $version = $input['version'] ?? null;
+                    if (!is_int($version)) throw new RuleViolation('Versión del proyecto inválida. Recarga la pantalla.', 409);
+                    $result = $projects->addDeliverableFile($actor, $this->text($input, 'projectId'), $this->text($input, 'deliverableId'), $version, is_array($input['file'] ?? null) ? $input['file'] : []);
+                    break;
                 case 'readAlerts':
                     if (!is_array($input['keys'] ?? null)) throw new RuleViolation('Avisos inválidos.');
                     // Avisos de propuestas usan UUID; recordatorios del calendario usan "cal:fecha:título:referencia".

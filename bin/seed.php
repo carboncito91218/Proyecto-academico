@@ -5,17 +5,17 @@ use App\Models\{Connection,Transaction,RubricRepository};
 
 // IDs externos compatibles con los registros de los pasos anteriores. Todas las personas son ficticias.
 $students = [
-    ['s1','Lucía Salazar Montes','lucia.salazar@isur.edu.pe','dsi',3,['c1','c2']],
-    ['s2','Mateo Rivas León','mateo.rivas@isur.edu.pe','dsi',3,['c2','c3']],
-    ['s3','Valeria Paredes Soto','valeria.paredes@isur.edu.pe','dsi',2,['c1']],
-    ['s4','Diego Cárdenas Ruiz','diego.cardenas@isur.edu.pe','adm',3,['c1']],
-    ['s5','Camila Torres Vidal','camila.torres@isur.edu.pe','dsi',4,['c2']],
-    ['s6','Andrés Medina Flores','andres.medina@isur.edu.pe','adm',2,['c4','c5']],
+    ['s1','Lucía Salazar Montes','l.salazar.montes@isur.edu.pe','dsi',3,['c1','c2']],
+    ['s2','Mateo Rivas León','m.rivas.leon@isur.edu.pe','dsi',3,['c2','c3']],
+    ['s3','Valeria Paredes Soto','v.paredes.soto@isur.edu.pe','dsi',2,['c1']],
+    ['s4','Diego Cárdenas Ruiz','d.cardenas.ruiz@isur.edu.pe','adm',3,['c1']],
+    ['s5','Camila Torres Vidal','c.torres.vidal@isur.edu.pe','dsi',4,['c2']],
+    ['s6','Andrés Medina Flores','a.medina.flores@isur.edu.pe','adm',2,['c4','c5']],
 ];
 $teachers = [
-    ['t1','Elena Vargas Peña','elena.vargas@isur.edu.pe',['c1','c2']],
-    ['t2','Javier Núñez Ramos','javier.nunez@isur.edu.pe',['c2','c3']],
-    ['t3','Sofía Benavides Gil','sofia.benavides@isur.edu.pe',['c1','c3','c4']],
+    ['t1','Elena Vargas Peña','e.vargas.pena@isur.edu.pe',['c1','c2']],
+    ['t2','Javier Núñez Ramos','j.nunez.ramos@isur.edu.pe',['c2','c3']],
+    ['t3','Sofía Benavides Gil','s.benavides.gil@isur.edu.pe',['c1','c3','c4']],
 ];
 $courses = [
     ['c1','Programación web','dsi',3], ['c2','Base de datos','dsi',3],
@@ -31,7 +31,7 @@ try {
     if ($config['environment'] !== 'development') throw new RuntimeException('La semilla de demostración requiere environment=development.');
     $options = getopt('', ['period:','start:','expiry:','grades:','deadline:','reset-demo-password']);
     $period = $options['period'] ?? $config['academic_period'];
-    $defaults = $period === '2026-2' ? ['start'=>'2026-08-17','expiry'=>'2026-12-04','grades'=>'2026-12-22','deadline'=>'2026-12-02'] : [];
+    $defaults = $period === '2026-2' ? ['start'=>'2026-08-17','expiry'=>'2026-12-21','grades'=>'2026-12-22','deadline'=>'2026-12-15'] : [];
     $dates = [];
     foreach (['start','expiry','grades','deadline'] as $field) {
         $value = $options[$field] ?? $defaults[$field] ?? '';

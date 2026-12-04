@@ -43,6 +43,18 @@ function liveStatus(p) {
     if (p.confirmBlockers.length) return `<div class="notice warning">${icon('info')}<div><strong>El inicio todavía no puede confirmarse</strong><ul>${p.confirmBlockers.map(b => `<li>${esc(b)}</li>`).join('')}</ul></div></div>`;
     return note('Listo para confirmar', 'Todos los profesores respondieron y las matrículas cubren cada rúbrica. El líder puede confirmar el inicio.', 'success');
 }
+const MAX_FILES = 5, MAX_BYTES = 20 * 1024 * 1024;
+const megabytes = bytes => (bytes / 1048576).toFixed(1) + ' MB';
+// Entregable con sus archivos. Los integrantes suben archivos mientras el proyecto está en ejecución o evaluación.
+function deliverableHTML(p, d) {
+    const used = d.files.reduce((sum, f) => sum + f.size, 0);
+    const member = !isTeacher() && p.team.members.some(m => m.id === db.profile);
+    const open = member && p.confirmed && ['EN_EJECUCION', 'EN_EVALUACION'].includes(p.status);
+    const full = d.files.length >= MAX_FILES || used >= MAX_BYTES;
+    const files = d.files.length ? `<ul class="small">${d.files.map(f => `<li><a href="api.php?op=deliverableFile&id=${encodeURIComponent(f.id)}">${esc(f.name)}</a> · ${megabytes(f.size)} · ${esc(f.uploadedBy)}</li>`).join('')}</ul>` : '<p class="small muted">Sin archivos entregados.</p>';
+    const upload = open ? `<div class="actions" style="margin-top:8px"><input type="file" data-file-for="${esc(d.id)}" ${full ? 'disabled' : ''}>${btn('Subir archivo', 'deliverable-upload', p.id + '|' + d.id, 'small secondary', full)}<small class="muted">Quedan ${MAX_FILES - d.files.length} archivos y ${megabytes(Math.max(0, MAX_BYTES - used))} en conjunto.</small></div>` : '';
+    return `<div class="deliverable" style="margin-top:8px"><div class="row wrap"><strong>${esc(d.name)}</strong><span class="small muted">${fmt(d.date)}</span></div>${files}${upload}</div>`;
+}
 function liveRubric(p, r) {
     const mine = isTeacher() && r.teacherId === db.profile;
     const rel = proposal(p.proposalId)?.relations.find(x => x.rubric === r.rubricId);
@@ -52,7 +64,7 @@ function liveRubric(p, r) {
     <div class="dates"><span>Inicio · ${fmt(r.startDate)}</span><span>Fin · ${fmt(r.endDate)}</span>${r.evaluated ? `<span>Evaluada el ${day(r.evaluatedAt)}</span>` : ''}</div>
     <p class="small muted"><strong>Participantes por matrícula</strong> · ${r.assignedStudents.length ? esc(r.assignedStudents.map(s => s.name).join(', ')) : 'Sin integrantes matriculados'}</p>
     <details class="history"><summary>Criterios y puntaje máximo (${r.criteria.length})</summary>${r.criteria.map(c => `<p><strong>${esc(c.name)}</strong> · Puntaje máximo: ${esc(c.maxScore ?? 'Sin asignar')}<br>${esc(c.description || 'Sin descripción asignada')}</p>`).join('')}</details>
-    <div style="margin-top:10px"><strong class="small">Entregables</strong>${r.deliverables.length ? `<ul class="small">${r.deliverables.map(d => `<li>${esc(d.name)} · ${fmt(d.date)}</li>`).join('')}</ul>` : '<p class="small muted">Sin entregables programados.</p>'}</div>
+    <div style="margin-top:10px"><strong class="small">Entregables</strong>${r.deliverables.length ? r.deliverables.map(d => deliverableHTML(p, d)).join('') : '<p class="small muted">Sin entregables programados.</p>'}</div>
     ${rel?.feedback ? `<div class="feedback"><strong>Comentario del profesor</strong>${esc(rel.feedback)}</div>` : ''}${rel ? historyHTML(rel) : ''}
     ${actions ? `<div class="actions" style="margin-top:15px">${actions}</div>` : ''}</article>`;
 }

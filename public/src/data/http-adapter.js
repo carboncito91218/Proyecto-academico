@@ -27,6 +27,7 @@ export async function read() {
 }
 export async function execute(operation, input) {
     if (operation === 'logout') return request('logout', {});
+    if (operation === 'uploadDeliverable') return uploadDeliverable(input);
     if (operation === 'sidebar') {
         snapshot = { ...snapshot, collapsed: input };
         return { snapshot };
@@ -45,6 +46,27 @@ export async function execute(operation, input) {
     snapshot = response.snapshot;
     csrf = snapshot.csrf;
     return response;
+}
+
+// Subida multipart: el navegador añade el tipo y el límite del formulario; la validación final la hace el servidor.
+async function uploadDeliverable(input) {
+    const form = new FormData();
+    form.append('projectId', input.projectId);
+    form.append('deliverableId', input.deliverableId);
+    form.append('version', input.version);
+    form.append('archivo', input.file);
+    const response = await fetch(new URL('../../api.php?op=uploadDeliverable', import.meta.url), {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'X-CSRF-Token': csrf }, body: form
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        const error = new Error(data.error || 'No se pudo subir el archivo.');
+        error.status = response.status;
+        throw error;
+    }
+    snapshot = data.snapshot;
+    csrf = snapshot.csrf;
+    return data;
 }
 
 export async function candidates(rubrics, id) {

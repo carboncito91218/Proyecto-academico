@@ -593,6 +593,11 @@ document.addEventListener('click', async (e) => {
         showModal('Confirmar inicio del proyecto', `<div id="modalError" class="error-box notice danger" role="alert"></div><p>${esc(liveProject(id)?.title)}</p>${note('Esta acción es definitiva', 'Las rúbricas rechazadas o caducadas quedarán fuera, la propuesta ya no podrá editarse y el servidor volverá a validar las matrículas.', 'warning')}`, btn('Volver', 'close-modal') + btn('Confirmar inicio', 'project-confirm-save', id, 'primary'));
     else if (a === 'project-confirm-save')
         await change('projectAction', { action: 'confirm', projectId: id }, 'Inicio del proyecto confirmado.');
+    else if (a === 'deliverable-upload') {
+        const file = document.querySelector(`[data-file-for="${CSS.escape(parts[1])}"]`)?.files?.[0];
+        if (!file) return toast('Elige un archivo antes de subirlo.', true);
+        await change('uploadDeliverable', { projectId: parts[0], deliverableId: parts[1], version: liveProject(parts[0])?.version, file }, 'Archivo entregado. Los profesores recibieron un aviso.');
+    }
     else if (a === 'project-schedule')
         openSchedule(...parts);
     else if (a === 'schedule-add')

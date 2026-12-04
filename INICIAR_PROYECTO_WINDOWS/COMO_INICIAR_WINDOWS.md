@@ -43,10 +43,10 @@ En una instalacion nueva creada por este script:
 
 | Rol | Correo | Clave demo |
 | --- | --- | --- |
-| Alumna lider | lucia.salazar@isur.edu.pe | 12345 |
-| Alumno integrante | mateo.rivas@isur.edu.pe | 12345 |
-| Profesora web | elena.vargas@isur.edu.pe | 12345 |
-| Profesor BD | javier.nunez@isur.edu.pe | 12345 |
+| Alumna lider | l.salazar.montes@isur.edu.pe | 12345 |
+| Alumno integrante | m.rivas.leon@isur.edu.pe | 12345 |
+| Profesora web | e.vargas.pena@isur.edu.pe | 12345 |
+| Profesor BD | j.nunez.ramos@isur.edu.pe | 12345 |
 
 Si reutilizas una BD existente, se conserva la clave que ya tenian sus usuarios. Cambiar `demo_password` en un archivo no cambia hashes existentes. Este lanzador no ejecuta `--reset-demo-password`.
 

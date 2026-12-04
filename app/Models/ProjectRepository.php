@@ -38,7 +38,7 @@ final class ProjectRepository
                 'startDate' => $link['inicio'], 'endDate' => $link['fin'], 'evaluated' => (bool)$link['evaluada'],
                 'evaluatedAt' => $this->moment($link['evaluada_at']), 'evaluatedBy' => $link['evaluada_por'],
                 'criteria' => $rubrics->get($link['rubrica_id'])['criteria'] ?? [],
-                'deliverables' => $this->query('SELECT id,nombre AS name,fecha AS date FROM entregables WHERE proyecto_id=? AND rubrica_id=? ORDER BY fecha,nombre,id', [$id, $link['rubrica_id']])->fetchAll(),
+                'deliverables' => array_map(fn($d) => $d + ['files' => $this->files($d['id'])], $this->query('SELECT id,nombre AS name,fecha AS date FROM entregables WHERE proyecto_id=? AND rubrica_id=? ORDER BY fecha,nombre,id', [$id, $link['rubrica_id']])->fetchAll()),
             ];
         }
         $starts = array_filter(array_column($project['rubrics'], 'startDate'));
@@ -116,13 +116,44 @@ final class ProjectRepository
         $this->query("UPDATE proyectos SET estado_id=(SELECT id FROM estados_proyecto WHERE codigo='CANCELADO'),cancelado_at=now(),cancelado_por=?,cancelado_motivo=? WHERE id=?", [$actor, $reason, $id]);
     }
 
+    // Conserva los entregables existentes (y sus archivos). El servicio impide quitar los que tienen archivos.
     public function schedule(string $project, string $rubric, string $start, string $end, array $deliverables): void
     {
         $this->query('UPDATE proyecto_rubrica SET inicio=?,fin=? WHERE proyecto_id=? AND rubrica_id=?', [$start, $end, $project, $rubric]);
-        $this->query('DELETE FROM entregables WHERE proyecto_id=? AND rubrica_id=?', [$project, $rubric]);
+        $keep = '{' . implode(',', array_column($deliverables, 'id')) . '}';
+        $this->query('DELETE FROM entregables WHERE proyecto_id=? AND rubrica_id=? AND NOT (id = ANY(?::uuid[]))', [$project, $rubric, $keep]);
         foreach ($deliverables as $item) {
-            $this->query('INSERT INTO entregables(id,proyecto_id,rubrica_id,nombre,fecha) VALUES (?,?,?,?,?)', [$item['id'], $project, $rubric, $item['name'], $item['date']]);
+            $this->query('INSERT INTO entregables(id,proyecto_id,rubrica_id,nombre,fecha) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET nombre=EXCLUDED.nombre,fecha=EXCLUDED.fecha', [$item['id'], $project, $rubric, $item['name'], $item['date']]);
         }
+    }
+
+    private function files(string $deliverable): array
+    {
+        $rows = $this->query('SELECT id,nombre,tamano,subido_por,subido_at FROM entregable_archivos WHERE entregable_id=? ORDER BY subido_at,id', [$deliverable])->fetchAll();
+        return array_map(fn($f) => ['id' => $f['id'], 'name' => $f['nombre'], 'size' => (int)$f['tamano'], 'uploadedBy' => $f['subido_por'], 'uploadedAt' => $this->moment($f['subido_at'])], $rows);
+    }
+
+    public function addFile(string $deliverable, string $name, string $content, string $author): string
+    {
+        $id = Id::new();
+        $query = $this->pdo->prepare('INSERT INTO entregable_archivos(id,entregable_id,nombre,tamano,contenido,subido_por) VALUES (?,?,?,?,?,?)');
+        $query->bindValue(1, $id);
+        $query->bindValue(2, $deliverable);
+        $query->bindValue(3, $name);
+        $query->bindValue(4, strlen($content), PDO::PARAM_INT);
+        $query->bindValue(5, $content, PDO::PARAM_LOB);
+        $query->bindValue(6, $author);
+        $query->execute();
+        return $id;
+    }
+
+    public function file(string $id): array
+    {
+        $row = $this->query('SELECT f.nombre,f.contenido,e.proyecto_id,e.rubrica_id FROM entregable_archivos f JOIN entregables e ON e.id=f.entregable_id WHERE f.id=?', [$id])->fetch();
+        if (!$row) throw new RuleViolation('Archivo inexistente.', 404);
+        // PDO entrega el bytea como flujo; se lee completo (máximo 20 MB por entregable).
+        $row['contenido'] = is_resource($row['contenido']) ? stream_get_contents($row['contenido']) : $row['contenido'];
+        return $row;
     }
 
     public function evaluate(string $project, string $rubric, string $actor): void

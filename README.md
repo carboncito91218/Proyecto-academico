@@ -4,15 +4,15 @@ Todas las personas siguientes son ficticias. La clave común de esta instalació
 
 | ID | Persona | Rol | Correo |
 | --- | --- | --- | --- |
-| s1 | Lucía Salazar Montes | Alumna | lucia.salazar@isur.edu.pe |
-| s2 | Mateo Rivas León | Alumno | mateo.rivas@isur.edu.pe |
-| s3 | Valeria Paredes Soto | Alumna | valeria.paredes@isur.edu.pe |
-| s4 | Diego Cárdenas Ruiz | Alumno | diego.cardenas@isur.edu.pe |
-| s5 | Camila Torres Vidal | Alumna | camila.torres@isur.edu.pe |
-| s6 | Andrés Medina Flores | Alumno | andres.medina@isur.edu.pe |
-| t1 | Elena Vargas Peña | Profesora | elena.vargas@isur.edu.pe |
-| t2 | Javier Núñez Ramos | Profesor | javier.nunez@isur.edu.pe |
-| t3 | Sofía Benavides Gil | Profesora | sofia.benavides@isur.edu.pe |
+| s1 | Lucía Salazar Montes | Alumna | l.salazar.montes@isur.edu.pe |
+| s2 | Mateo Rivas León | Alumno | m.rivas.leon@isur.edu.pe |
+| s3 | Valeria Paredes Soto | Alumna | v.paredes.soto@isur.edu.pe |
+| s4 | Diego Cárdenas Ruiz | Alumno | d.cardenas.ruiz@isur.edu.pe |
+| s5 | Camila Torres Vidal | Alumna | c.torres.vidal@isur.edu.pe |
+| s6 | Andrés Medina Flores | Alumno | a.medina.flores@isur.edu.pe |
+| t1 | Elena Vargas Peña | Profesora | e.vargas.pena@isur.edu.pe |
+| t2 | Javier Núñez Ramos | Profesor | j.nunez.ramos@isur.edu.pe |
+| t3 | Sofía Benavides Gil | Profesora | s.benavides.gil@isur.edu.pe |
 
 
 | Ruta | Responsabilidad |
