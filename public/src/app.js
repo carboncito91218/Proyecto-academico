@@ -13,51 +13,6 @@ import { rubricsView, proposalsView, formView, detailView, receivedView, reviewV
 import { projectsView, projectView, liveProject } from "./views/proyectos.js";
 import { agendaView, calendarEvents, calendarMarkup } from "./views/calendario.js";
 import { academicHub, courseCards, coursesPage, coursePage, campusOverview, facultyHome } from "./views/inicio.js";
-const conversations = new Map();
-let assistantTeam = '';
-function assistantView() {
-    if (isTeacher())
-        return empty('Asistente del equipo', 'Esta vista corresponde al perfil de alumno.');
-    const teams = db.proposals.filter(p => p.members.includes(db.profile));
-    const p = teams.find(p => p.id === assistantTeam) || teams[0];
-    assistantTeam = p?.id || '';
-    const key = db.profile + '/' + assistantTeam, chat = conversations.get(key) || [];
-    return head('Asistente de proyectos', 'Simulación local de un chat de IA para tu equipo.') + screen('alumno/asistente', {
-        teams: teams.map(t => `<option value="${esc(t.id)}" ${p === t ? 'selected' : ''}>${esc(t.title)}</option>`).join('') || '<option>Mis cursos</option>',
-        messages: chat.map(m => `<div class="chat-bubble ${m.user ? 'user' : ''}"><strong>${m.user ? 'Tú' : 'Asistente académico'}</strong><p>${esc(m.text)}</p></div>`).join(''),
-        prompts: ['Sugerir una idea', 'Proponer roles', 'Revisar criterios'].map(t => btn(t, 'chat-prompt', t, 'small secondary')).join('')
-    });
-}
-function chatReply(question) {
-    if (isTeacher() || !question.trim())
-        return;
-    const p = db.proposals.find(t => t.id === assistantTeam && t.members.includes(db.profile));
-    const team = p ? p.members.map(student) : [current()];
-    const candidates = p ? active(p).filter(x => !terminal(x) && !x.cancelled).map(x => rubric(x.rubric)) : db.rubrics.filter(rubricOpen);
-    const rs = candidates.filter(r => team.some(s => s.courses.includes(r.course)));
-    const q = question.toLocaleLowerCase('es');
-    let answer = 'Puedo ayudarte con ideas de proyecto, roles de tu equipo y criterios de las rúbricas seleccionadas.';
-    if (!/rol|tarea|distribu|integrante|criterio|r[uú]brica|idea|proyecto|suger|propon/.test(q))
-        answer = 'Solo puedo responder sobre proyectos, rúbricas y propuestas de tu equipo.';
-    else if (!rs.length)
-        answer = 'Primero selecciona rúbricas aplicables a tu equipo.';
-    else if (/rol|tarea|distribu|integrante|idea|proyecto|suger|propon/.test(q) && !/criterio|r[uú]brica/.test(q)) {
-        const roles = team.map(s => {
-            const cs = rs.filter(r => s.courses.includes(r.course));
-            return s.name + ' puede ' + (cs.length ? 'preparar evidencias para ' + cs.map(r => r.title).join(' y ') : 'apoyar en la documentación compartida') + '.';
-        }).join('\n');
-        answer = /rol|tarea|distribu|integrante/.test(q) ? roles
-            : 'Una idea para el equipo es crear un sistema de reservas de espacios de estudio. Un mismo recorrido permite registrar una solicitud, comprobar disponibilidad y mostrar la confirmación.\n'
-                + rs.map(r => 'Para «' + r.title + '», preparen una evidencia de «' + (r.criteria[0]?.name || r.description) + '».').join('\n')
-                + '\n' + roles;
-    }
-    else if (/criterio|rúbrica|rubrica/.test(q))
-        answer = rs.map(r => r.title + ' — ' + r.criteria.map(c => c.name).join(' • ')).join('\n');
-    const key = db.profile + '/' + assistantTeam;
-    conversations.set(key, [...(conversations.get(key) || []), { user: true, text: question }, { text: answer }]);
-    render();
-    $('#chatText')?.focus();
-}
 let route = document.body.dataset.mode === 'demo' ? 'campus' : 'rubrics', selected = [], editing = null, courseFilter = '', decisionFilter = '', listRubric = '', formMembers = [];
 function toast(msg, error = false) {
     clearTimeout(toastTimer);
@@ -101,12 +56,8 @@ function render() {
     const view = route.split('/')[0];
     updateNavigation(view);
     let html = '';
-    if (db.demo === false && view === 'assistant')
-        html = empty('Disponible en los siguientes pasos', 'El asistente se habilitará en los siguientes pasos.') + btn('Volver a mis proyectos', 'nav', 'projects', 'primary');
-    else if (view === 'agenda')
+    if (view === 'agenda')
         html = agendaView();
-    else if (view === 'assistant')
-        html = assistantView();
     else if (view === 'campus' || view === 'home')
         html = isTeacher() ? facultyHome() : academicHub();
     else if (view === 'courses')
@@ -147,7 +98,6 @@ function render() {
 function viewName(view) {
     return ({
         agenda: 'Calendario',
-        assistant: 'Asistente de proyectos',
         home: 'Inicio',
         rubrics: isTeacher() ? 'Mis rúbricas' : 'Rúbricas disponibles',
         proposals: 'Mis propuestas',
@@ -166,7 +116,7 @@ function profileCourses() {
     return db.courses.filter(c => ids.includes(c.id));
 }
 function moduleTabs() {
-    return [['home', 'Vista general'], ['rubrics', isTeacher() ? 'Mis rúbricas' : 'Rúbricas'], [isTeacher() ? 'received' : 'proposals', isTeacher() ? 'Propuestas recibidas' : 'Mis propuestas'], ['projects', 'Seguimiento'], ['agenda', 'Calendario'], ...isTeacher() ? [] : [['assistant', 'Asistente']]];
+    return [['home', 'Vista general'], ['rubrics', isTeacher() ? 'Mis rúbricas' : 'Rúbricas'], [isTeacher() ? 'received' : 'proposals', isTeacher() ? 'Propuestas recibidas' : 'Mis propuestas'], ['projects', 'Seguimiento'], ['agenda', 'Calendario']];
 }
 const compactIndex = window.matchMedia('(max-width: 900px)');
 const collapsedIndexGroups = new Set();
@@ -178,7 +128,7 @@ function renderStudentIndex(campus, section, tabs) {
     const groups = campus
         ? [['Campus', 'campus', 'personal', 'courses', 'home']]
         : [['General', 'home'], ['Propuestas', 'rubrics', 'proposals'],
-           ['Proyecto', 'projects', 'agenda', 'assistant']];
+           ['Proyecto', 'projects', 'agenda']];
     const labels = new Map(campus
         ? [['campus', 'Página principal'], ['personal', 'Área personal'],
            ['courses', 'Mis cursos'], ['home', 'Mis proyectos']]
@@ -516,9 +466,7 @@ document.addEventListener('click', async (e) => {
         } catch (error) { toast(error.message, true); }
         return;
     }
-    if (a === 'chat-prompt')
-        chatReply(id);
-    else if (a === 'nav')
+    if (a === 'nav')
         nav(id);
     else if (a === 'course-rubrics') {
         courseFilter = id;
@@ -676,11 +624,6 @@ document.addEventListener('change', async e => {
             toast('Ya no tienen un curso aplicable: ' + removed.map(id => student(id).name).join(', '));
         return;
     }
-    if (e.target.id === 'assistantTeam') {
-        assistantTeam = e.target.value;
-        render();
-        return;
-    }
     if (e.target.dataset.checkRubric) {
         const p = proposal(e.target.dataset.checkProposal), r = rubric(e.target.dataset.checkRubric), rel = p && r && relFor(p, r.id);
         if (rel && !p.draft && isTeacher() && r.teacher === db.profile && !rel.withdrawn && !closedReview(p, rel)) {
@@ -709,8 +652,6 @@ document.addEventListener('submit', e => {
     e.preventDefault();
     if (e.target.id === 'proposalForm')
         saveProposal('send');
-    else if (e.target.id === 'assistantForm')
-        chatReply($('#chatText').value);
 });
 $('#menuToggle').addEventListener('click', () => {
     if (facultyLayout() && !matchMedia('(max-width:640px)').matches) {
@@ -817,7 +758,7 @@ document.addEventListener('keydown', e => {
         $('#railToggle').focus();
     }
 });
-export { assistantView, chatReply, toast, nav, render, viewName, profileCourses, moduleTabs, updateNavigation, renderSidebar, facultyLayout, updateFacultyShell, setDrawer, toolButton, academicAlerts, refreshBell, openAlerts, peopleContext, peopleBlock, renderRail, applyCalendar, academicTool, showModal, closeModal, modalError, openDecision, withdraw, projectAction, openRubric, scenarios, selected, editing, formMembers, courseFilter, decisionFilter, listRubric, calendarDay, calendarMonth, route, courseDisplay };
+export { toast, nav, render, viewName, profileCourses, moduleTabs, updateNavigation, renderSidebar, facultyLayout, updateFacultyShell, setDrawer, toolButton, academicAlerts, refreshBell, openAlerts, peopleContext, peopleBlock, renderRail, applyCalendar, academicTool, showModal, closeModal, modalError, openDecision, withdraw, projectAction, openRubric, scenarios, selected, editing, formMembers, courseFilter, decisionFilter, listRubric, calendarDay, calendarMonth, route, courseDisplay };
 let busy = false;
 async function change(operation, input, message = '', refresh = true) {
     if (busy)

@@ -65,5 +65,20 @@ final class PostgresAcademicProvider implements AcademicProvider
         return $this->pdo->query('SELECT id,nombre AS name,ciclo AS cycle FROM cursos ORDER BY id')->fetchAll();
     }
 
+    /** Cursos que el docente dicta en este periodo. */
+    public function teacherCourses(string $teacherId): array
+    {
+        $query = $this->pdo->prepare('SELECT c.id,c.nombre AS name,c.ciclo AS cycle FROM docencia_curso d JOIN cursos c ON c.id=d.curso_id WHERE d.docente_id=? AND d.periodo_id=? ORDER BY c.id');
+        $query->execute([$teacherId,$this->periodId]);
+        return $query->fetchAll();
+    }
+
+    public function teaches(string $teacherId, string $courseId): bool
+    {
+        $query = $this->pdo->prepare('SELECT 1 FROM docencia_curso WHERE docente_id=? AND curso_id=? AND periodo_id=?');
+        $query->execute([$teacherId,$courseId,$this->periodId]);
+        return (bool)$query->fetchColumn();
+    }
+
     public function period(): array { return $this->dates; }
 }

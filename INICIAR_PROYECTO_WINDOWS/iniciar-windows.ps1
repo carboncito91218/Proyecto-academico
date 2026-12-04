@@ -269,7 +269,7 @@ try {
     try { $listener.Start() } catch { throw "Puerto web $PuertoWeb ocupado. Usa -PuertoWeb 8001." } finally { $listener.Stop() }
     $url = 'http://127.0.0.1:' + $PuertoWeb
     Write-Host "`nProyecto preparado: $url" -ForegroundColor Green
-    Write-Host 'Cuentas de ejemplo: l.salazar.montes@isur.edu.pe / e.vargas.pena@isur.edu.pe'
+    Write-Host 'Cuentas de ejemplo: m.montesinos.mendiguri@isur.edu.pe / d.ponce.cornejo@isur.edu.pe'
     Write-Host 'En instalacion nueva: clave demo 12345. En una configuracion existente se conserva su clave.'
     Write-Host 'Abre esa URL en el navegador. Deja esta ventana abierta. Ctrl+C detiene el servidor PHP.'
     # Subidas de entregables: hasta 20 MB por entregable; PHP por defecto admite solo 8 MB por peticion.

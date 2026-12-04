@@ -106,6 +106,21 @@ final class AcademicController
     {
         return ['csrf'=>$session['csrf'],'profile'=>$session['person_id']];
     }
+    /**
+     * Cursos que el cliente necesita resolver por ID. Los alumnos ven el catálogo completo porque buscan rúbricas de cualquier curso;
+     * la matrícula se valida al proponer. Los docentes ven sus cursos y los de las rúbricas que aparecen en su snapshot.
+     */
+    private function visibleCourses(array $actor, array $rubrics): array
+    {
+        $all = $this->academic->courses();
+        $ids = $actor['role'] === 'profesor'
+            ? array_column($this->academic->teacherCourses($actor['id']), 'id')
+            : $this->academic->enrollment($actor['id']);
+        foreach ($rubrics as $rubric) $ids[] = $rubric['course'];
+        $ids = array_unique($ids);
+        return array_values(array_filter($all, fn($course) => in_array($course['id'], $ids, true)));
+    }
+
     private function snapshot(\PDO $pdo, RubricService $service, array $actor, string $today, array $session): array
     {
         return Transaction::run($pdo, function() use($pdo, $service, $actor, $today, $session) {
@@ -133,7 +148,7 @@ final class AcademicController
             }
             return array_merge($this->sessionInfo($session), $repository->alerts($actor['id']), [
                 'demo' => false, 'date' => $today, 'periodo' => $this->academic->period(), 
-                'students' => $people, 'teachers' => $teachers, 'courses' => $this->academic->courses(), 
+                'students' => $people, 'teachers' => $teachers, 'courses' => $this->visibleCourses($actor, $rubrics),
                 'rubrics' => array_values($rubrics), 'proposals' => $proposals,
                 'projects' => (new ProjectService($pdo, $this->academic))->snapshot($actor),
             ]);

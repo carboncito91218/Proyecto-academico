@@ -1,8 +1,5 @@
-// La demostración se abre explícitamente en demo.php.
-const adapter = await import(document.body.dataset.mode === 'demo' ? './mock-adapter.js' : './http-adapter.js');
-export const read = adapter.read;
-export const execute = adapter.execute;
-export async function candidates(rubrics, id) {
-    if (document.body.dataset.mode === 'demo') return [];
-    return adapter.candidates(rubrics, id);
-}
+// Único origen de datos: la API del portal (PostgreSQL).
+import * as api from './http-adapter.js';
+export const read = api.read;
+export const execute = api.execute;
+export const candidates = api.candidates;

@@ -2,7 +2,6 @@
 // El controlador anfitrión puede proporcionar la URL pública del módulo.
 $asset = htmlspecialchars(rtrim($assetBase ?? '.', '/'), ENT_QUOTES, 'UTF-8');
 $screens = [
-    'alumno/asistente',
     'alumno/inicio',
     'calendario/agenda',
     'docente/bandeja',

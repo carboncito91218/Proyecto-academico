@@ -16,7 +16,11 @@ final class RubricService
     }
     public function list(array $actor, string $today, ?string $course = null): array
     {
-        return $this->repository->list($actor, $today, $this->academic->period()['caducidad'], $course);
+        $rubrics = $this->repository->list($actor, $today, $this->academic->period()['caducidad'], $course);
+        if ($actor['role'] !== 'alumno') return $rubrics;
+        // El alumno solo ve rúbricas de los cursos donde está matriculado en este periodo.
+        $enrolled = $this->academic->enrollment($actor['id']);
+        return array_values(array_filter($rubrics, fn($rubric) => in_array($rubric['course'], $enrolled, true)));
     }
     public function detail(array $actor, string $id, string $today): array
     {
@@ -24,6 +28,7 @@ final class RubricService
         $rubric = $this->repository->get($id);
         if (!$rubric) throw new RuleViolation('Rúbrica inexistente.', 404);
         if ($actor['role'] === 'profesor' && $rubric['teacher'] !== $actor['id']) throw new RuleViolation('Rúbrica ajena a este profesor.', 403);
+        if ($actor['role'] === 'alumno' && !in_array($rubric['course'], $this->academic->enrollment($actor['id']), true)) throw new RuleViolation('Rúbrica de un curso en el que no estás matriculado.', 404);
         if ($actor['role'] === 'alumno' && ($rubric['deadline'] < $today || $today >= $this->academic->period()['caducidad'])) throw new RuleViolation('La rúbrica tiene la recepción cerrada.', 404);
         return $rubric;
     }
@@ -51,7 +56,7 @@ final class RubricService
                 $deleted['version']++;
                 $this->repository->record($actor,$deleted,'ELIMINADA',$before);
             } else {
-                $rubric = $this->validate($input, $before);
+                $rubric = $this->validate($input, $before, $actor);
                 $rubric['id'] = $id ?? Id::new();
                 $rubric['teacher'] = $actor['id'];
                 $rubric['version'] = ($before['version'] ?? 0) + 1;
@@ -69,7 +74,7 @@ final class RubricService
             throw $e;
         }
     }
-    private function validate(array $input, ?array $before): array
+    private function validate(array $input, ?array $before, array $actor): array
     {
         $values = [];
         foreach (['title','course','deadline'] as $key) {
@@ -83,6 +88,7 @@ final class RubricService
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $values['deadline']);
         if (!$date || $date->format('Y-m-d') !== $values['deadline']) throw new RuleViolation('Fecha de recepción inválida.');
         if (!in_array($values['course'],array_column($this->academic->courses(),'id'),true)) throw new RuleViolation('Curso externo inexistente.');
+        if (!$this->academic->teaches($actor['id'], $values['course'])) throw new RuleViolation('Solo puedes crear rúbricas y entregables de los cursos que dictas este periodo.', 403);
         $criteria = $input['criteria'] ?? null;
         if (!is_array($criteria) || !array_is_list($criteria) || !$criteria) throw new RuleViolation('Incluye al menos un criterio.');
         if ($before && $before['received']) {

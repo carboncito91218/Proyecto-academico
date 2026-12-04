@@ -4,15 +4,26 @@ Todas las personas siguientes son ficticias. La clave común de esta instalació
 
 | ID | Persona | Rol | Correo |
 | --- | --- | --- | --- |
-| s1 | Lucía Salazar Montes | Alumna | l.salazar.montes@isur.edu.pe |
-| s2 | Mateo Rivas León | Alumno | m.rivas.leon@isur.edu.pe |
-| s3 | Valeria Paredes Soto | Alumna | v.paredes.soto@isur.edu.pe |
-| s4 | Diego Cárdenas Ruiz | Alumno | d.cardenas.ruiz@isur.edu.pe |
-| s5 | Camila Torres Vidal | Alumna | c.torres.vidal@isur.edu.pe |
-| s6 | Andrés Medina Flores | Alumno | a.medina.flores@isur.edu.pe |
-| t1 | Elena Vargas Peña | Profesora | e.vargas.pena@isur.edu.pe |
-| t2 | Javier Núñez Ramos | Profesor | j.nunez.ramos@isur.edu.pe |
-| t3 | Sofía Benavides Gil | Profesora | s.benavides.gil@isur.edu.pe |
+| s1 | Manuel Montesinos Mendiguri | Alumno | m.montesinos.mendiguri@isur.edu.pe |
+| s2 | Sebastián Salinas Valero | Alumno | s.salinas.valero@isur.edu.pe |
+| s3 | Jorge Pérez Tapia | Alumno | j.perez.tapia@isur.edu.pe |
+| s4 | Maycol Coaquira De la Cruz | Alumno | m.coaquira.delacruz@isur.edu.pe |
+| s5 | Santiago Mallea Ojeda | Alumno | s.mallea.ojeda@isur.edu.pe |
+| s6 | Andrés Gonzales Valdivia | Alumno | a.gonzales.valdivia@isur.edu.pe |
+| s7 | Facundo Ochoa Anco | Alumno | f.ochoa.anco@isur.edu.pe |
+| s8 | Gabriel Quico Roque | Alumno | g.quico.roque@isur.edu.pe |
+| s9 | Javier Ramírez Urquizo | Alumno | j.ramirez.urquizo@isur.edu.pe |
+| s10 | Jhonny Pastor Espinoza | Alumno | j.pastor.espinoza@isur.edu.pe |
+| t1 | Diego Ponce Cornejo | Profesor | d.ponce.cornejo@isur.edu.pe |
+| t2 | Javier Colque | Profesor | j.colque@isur.edu.pe |
+| t3 | Yessenia Rodríguez Zamora | Profesora | y.rodriguez.zamora@isur.edu.pe |
+| t4 | José Pardo | Profesor | jpardo@isur.edu.pe |
+| t5 | Luis Román Aguirre | Profesor | l.roman.aguirre@isur.edu.pe |
+| t6 | Guido Núñez | Profesor | gnunez@isur.edu.pe |
+| t7 | Nathalie Núñez Rodríguez | Profesora | n.nunez.rodriguez@isur.edu.pe |
+| t8 | Juan Amado Cerpa | Profesor | j.amado.cerpa@isur.edu.pe |
+
+Cada docente solo puede crear rúbricas y entregables de los cursos que dicta según `docencia_curso`. Cada alumno aparece en propuestas y proyectos solo de los cursos donde está matriculado. Para reemplazar la demostración en una base existente: `php bin/seed.php --reiniciar-demo` (borra personas, cursos, rúbricas, propuestas y proyectos; conserva periodos y carreras).
 
 
 | Ruta | Responsabilidad |

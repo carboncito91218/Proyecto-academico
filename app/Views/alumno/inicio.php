@@ -32,6 +32,6 @@
 <div class="card-title">
 <h2>Próximas fechas</h2>{{calendarLink}}</div>{{events}}</section>
   <section class="card">
-<h2>{{toolsLabel}}</h2>{{rubrics}}{{assistant}}{{tracking}}</section>
+<h2>{{toolsLabel}}</h2>{{rubrics}}{{inbox}}{{tracking}}</section>
 </div>
 </div>
