@@ -1,11 +1,20 @@
 import { terminal, closedReview, student, teacher, course, rubric, own, active, proposalState, started, pill, fmt, relFor, cover } from "../model.js";
 import { icon, esc, btn, note } from "../ui.js";
 function evidenceFields(p, ids) {
+    // En una corrección solo queda abierto lo que el profesor marcó «No cumple» en una rúbrica observada.
+    const correction = !!p && !p.draft;
     return ids.map(id => {
         const r = rubric(id), rel = p && relFor(p, id);
         if (rel && terminal(rel))
             return '';
-        return `<section class="card"><h2>${esc(r.title)}</h2><p>Explica cómo abordará el equipo cada criterio.</p>${r.criteria.map(c => `<label class="field">${esc(c.name)}<small>${esc(c.description || 'Sin descripción asignada')} · Puntaje máximo: ${esc(c.maxScore ?? 'Sin asignar')}</small><textarea data-evidence="${esc(id)}" data-index="${esc(c.id)}" maxlength="2000">${esc(rel?.evidence?.[c.id] || '')}</textarea></label>`).join('')}</section>`;
+        const observed = rel?.decision === 'OBSERVADA';
+        const intro = !correction ? 'Explica cómo abordará el equipo cada criterio.' : observed ? 'Corrige solo los criterios marcados como «No cumple». El resto quedó aprobado por el profesor y está bloqueado.' : 'Esta rúbrica no pidió correcciones. Su contenido está bloqueado.';
+        const feedback = correction && observed && rel.feedback ? `<div class="feedback"><strong>Feedback del profesor</strong><br>${esc(rel.feedback)}</div>` : '';
+        return `<section class="card"><h2>${esc(r.title)}</h2><p>${intro}</p>${feedback}${r.criteria.map(c => {
+            const open = !correction || (observed && rel.verification?.[c.id] === 'NO_CUMPLE');
+            const tag = !correction ? '' : open ? ' <span class="pill">No cumple · corrige este criterio</span>' : ` <span class="small muted">${rel?.verification?.[c.id] === 'CUMPLE' ? 'Cumple · bloqueado' : 'Bloqueado'}</span>`;
+            return `<label class="field">${esc(c.name)}${tag}<small>${esc(c.description || 'Sin descripción asignada')} · Puntaje máximo: ${esc(c.maxScore ?? 'Sin asignar')}</small><textarea data-evidence="${esc(id)}" data-index="${esc(c.id)}" maxlength="2000" ${open ? '' : 'readonly'}>${esc(rel?.evidence?.[c.id] || '')}</textarea></label>`;
+        }).join('')}</section>`;
     }).join('');
 }
 function criterionList(p, r, rel) {

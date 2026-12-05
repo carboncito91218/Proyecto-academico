@@ -106,17 +106,27 @@ final class AcademicController
     {
         return ['csrf'=>$session['csrf'],'profile'=>$session['person_id']];
     }
+    /** Cursos que el usuario dicta (docente) o en los que está matriculado (alumno). Solo estos se ofrecen en formularios y filtros. */
+    private function myCourses(array $actor): array
+    {
+        return $actor['role'] === 'profesor'
+            ? array_column($this->academic->teacherCourses($actor['id']), 'id')
+            : $this->academic->enrollment($actor['id']);
+    }
+
     /**
      * Cursos que el cliente necesita resolver por ID. Los alumnos ven el catálogo completo porque buscan rúbricas de cualquier curso;
      * la matrícula se valida al proponer. Los docentes ven sus cursos y los de las rúbricas que aparecen en su snapshot.
      */
-    private function visibleCourses(array $actor, array $rubrics): array
+    private function visibleCourses(array $actor, array $rubrics, array $people): array
     {
         $all = $this->academic->courses();
         $ids = $actor['role'] === 'profesor'
             ? array_column($this->academic->teacherCourses($actor['id']), 'id')
             : $this->academic->enrollment($actor['id']);
         foreach ($rubrics as $rubric) $ids[] = $rubric['course'];
+        // La ficha de cada integrante de un equipo muestra sus cursos matriculados.
+        foreach ($people as $person) array_push($ids, ...$person['courses']);
         $ids = array_unique($ids);
         return array_values(array_filter($all, fn($course) => in_array($course['id'], $ids, true)));
     }
@@ -148,7 +158,7 @@ final class AcademicController
             }
             return array_merge($this->sessionInfo($session), $repository->alerts($actor['id']), [
                 'demo' => false, 'date' => $today, 'periodo' => $this->academic->period(), 
-                'students' => $people, 'teachers' => $teachers, 'courses' => $this->visibleCourses($actor, $rubrics),
+                'students' => $people, 'teachers' => $teachers, 'courses' => $this->visibleCourses($actor, $rubrics, $people), 'myCourses' => $this->myCourses($actor),
                 'rubrics' => array_values($rubrics), 'proposals' => $proposals,
                 'projects' => (new ProjectService($pdo, $this->academic))->snapshot($actor),
             ]);

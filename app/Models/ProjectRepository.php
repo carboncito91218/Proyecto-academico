@@ -67,25 +67,35 @@ final class ProjectRepository
         return $this->query("SELECT p.id FROM proyectos p JOIN estados_proyecto e ON e.id=p.estado_id WHERE p.confirmado_at IS NOT NULL AND e.codigo IN ('PENDIENTE_INICIO','EN_EJECUCION') ORDER BY p.id")->fetchAll(PDO::FETCH_COLUMN);
     }
 
-    /** Antes de confirmar: incorpora una rúbrica aprobada con sus fechas y su entregable previsto sin pisar ajustes previos. */
+    /** Antes de confirmar: incorpora una rúbrica aprobada con sus fechas y sus entregables previstos sin pisar ajustes previos. */
     public function materialize(string $project, string $proposal, array $link): void
     {
         $inserted = $this->query('INSERT INTO proyecto_rubrica(proyecto_id,propuesta_id,rubrica_id,inicio,fin) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING rubrica_id', [$project, $proposal, $link['rubric'], $link['start'], $link['end']])->fetchColumn();
-        if ($inserted && $link['delivery'] !== null) {
-            $this->query('INSERT INTO entregables(id,proyecto_id,rubrica_id,nombre,fecha) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING', [$link['id'], $project, $link['rubric'], $link['delivery'], $link['deliveryDate']]);
+        if (!$inserted) return;
+        foreach ($link['deliverables'] as $item) {
+            $this->query('INSERT INTO entregables(id,proyecto_id,rubrica_id,nombre,fecha) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING', [$item['id'], $project, $link['rubric'], $item['name'], $item['date']]);
         }
     }
 
-    /** Una nueva aprobación del mismo profesor antes de confirmar redefine las fechas de su rúbrica. */
-    public function syncApproval(string $project, array $link): void
+    /**
+     * Una nueva aprobación del mismo profesor antes de confirmar redefine las fechas y los entregables de su aprobación.
+     * Los entregables añadidos después desde el seguimiento se conservan. No se quita un entregable que ya tiene archivos.
+     */
+    public function syncApproval(string $project, array $link, array $previousIds): void
     {
         // Una primera aprobación posterior al nacimiento se incorpora en recalculate().
         if (!$this->query('SELECT 1 FROM proyecto_rubrica WHERE proyecto_id=? AND rubrica_id=?', [$project, $link['rubric']])->fetchColumn()) return;
-        $outside = $this->query('SELECT count(*) FROM entregables WHERE proyecto_id=? AND rubrica_id=? AND id<>? AND (fecha<? OR fecha>?)', [$project, $link['rubric'], $link['id'], $link['start'], $link['end']])->fetchColumn();
+        $ids = array_column($link['deliverables'], 'id');
+        $dropped = array_values(array_diff($previousIds, $ids));
+        if ($dropped && $this->query('SELECT 1 FROM entregable_archivos WHERE entregable_id = ANY(?::uuid[]) LIMIT 1', ['{' . implode(',', $dropped) . '}'])->fetchColumn()) {
+            throw new RuleViolation('No se puede quitar un entregable que ya tiene archivos entregados.', 409);
+        }
+        if ($dropped) $this->query('DELETE FROM entregables WHERE proyecto_id=? AND id = ANY(?::uuid[])', [$project, '{' . implode(',', $dropped) . '}']);
+        $outside = $this->query('SELECT count(*) FROM entregables WHERE proyecto_id=? AND rubrica_id=? AND NOT (id = ANY(?::uuid[])) AND (fecha<? OR fecha>?)', [$project, $link['rubric'], '{' . implode(',', $ids) . '}', $link['start'], $link['end']])->fetchColumn();
         if ($outside) throw new RuleViolation('Las nuevas fechas deben incluir los entregables ya programados en el proyecto.', 409);
         $this->query('UPDATE proyecto_rubrica SET inicio=?,fin=? WHERE proyecto_id=? AND rubrica_id=?', [$link['start'], $link['end'], $project, $link['rubric']]);
-        if ($link['delivery'] !== null) {
-            $this->query('INSERT INTO entregables(id,proyecto_id,rubrica_id,nombre,fecha) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET nombre=EXCLUDED.nombre,fecha=EXCLUDED.fecha', [$link['id'], $project, $link['rubric'], $link['delivery'], $link['deliveryDate']]);
+        foreach ($link['deliverables'] as $item) {
+            $this->query('INSERT INTO entregables(id,proyecto_id,rubrica_id,nombre,fecha) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET nombre=EXCLUDED.nombre,fecha=EXCLUDED.fecha', [$item['id'], $project, $link['rubric'], $item['name'], $item['date']]);
         }
     }
 

@@ -35,7 +35,8 @@ final class ProposalRepository
                 'id' => $link['id'], 'rubric' => $link['rubrica_id'], 'decision' => $link['decision'], 
                 'feedback' => $link['feedback'] ?? '', 'observations' => (int)$link['observaciones'], 
                 'expiryReason' => $link['motivo_caducidad'], 'start' => $link['inicio'], 'end' => $link['fin'], 
-                'delivery' => $link['entregable_nombre'], 'deliveryDate' => $link['entregable_fecha'], 
+                'deliverables' => array_map(fn($d) => ['id' => $d['id'], 'name' => $d['nombre'], 'date' => $d['fecha']],
+                    $this->query('SELECT id,nombre,fecha FROM propuesta_entregables WHERE vinculo_id=? ORDER BY orden', [$link['id']])->fetchAll()), 
                 'withdrawn' => $link['retirada_at'] !== null, 'reviewedVersion' => $link['version_revisada'] === null ? null : (int)$link['version_revisada'], 
                 'evidence' => [], 'verification' => [], 'history' => [], 
             ];
@@ -49,8 +50,8 @@ final class ProposalRepository
                     'author' => $history['autor_id'], 'version' => (int)$history['version']];
             }
             $proposal['relations'][] = $relation;
-            if ($link['entregable_nombre'] !== null) $proposal['deliverables'][] = [
-                'id' => $link['id'], 'rubric' => $link['rubrica_id'], 'title' => $link['entregable_nombre'], 'date' => $link['entregable_fecha'], 
+            foreach ($relation['deliverables'] as $deliverable) $proposal['deliverables'][] = [
+                'id' => $deliverable['id'], 'rubric' => $link['rubrica_id'], 'title' => $deliverable['name'], 'date' => $deliverable['date'], 
             ];
         }
         return $proposal;
@@ -111,8 +112,17 @@ final class ProposalRepository
 
     public function updateLink(array $link): void
     {
-        $this->query('UPDATE propuesta_rubrica SET decision_id=(SELECT id FROM decisiones_rubrica WHERE codigo=?),feedback=?,observaciones=?,motivo_caducidad=?,inicio=?,fin=?,version_revisada=?,decidida_at=now(),entregable_nombre=?,entregable_fecha=? WHERE id=?', 
-            [$link['decision'], $link['feedback'], $link['observations'], $link['expiryReason'], $link['start'], $link['end'], $link['reviewedVersion'], $link['delivery'] ?? null, $link['deliveryDate'] ?? null, $link['id']]);
+        $this->query('UPDATE propuesta_rubrica SET decision_id=(SELECT id FROM decisiones_rubrica WHERE codigo=?),feedback=?,observaciones=?,motivo_caducidad=?,inicio=?,fin=?,version_revisada=?,decidida_at=now() WHERE id=?', 
+            [$link['decision'], $link['feedback'], $link['observations'], $link['expiryReason'], $link['start'], $link['end'], $link['reviewedVersion'], $link['id']]);
+    }
+
+    /** Reemplaza los entregables definidos al aprobar este vínculo (lista vacía si no está aprobado). */
+    public function deliverables(string $link, array $items): void
+    {
+        $this->query('DELETE FROM propuesta_entregables WHERE vinculo_id=?', [$link]);
+        foreach (array_values($items) as $order => $item) {
+            $this->query('INSERT INTO propuesta_entregables(id,vinculo_id,nombre,fecha,orden) VALUES (?,?,?,?,?)', [$item['id'], $link, $item['name'], $item['date'], $order]);
+        }
     }
 
     public function withdraw(string $id): void

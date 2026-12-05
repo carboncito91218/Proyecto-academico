@@ -11,11 +11,11 @@ function rubricsView() {
     const rs = db.rubrics.filter(r => mine ? r.teacher === db.profile : rubricOpen(r)).filter(r => !courseFilter || r.course === courseFilter);
     return screen('rubricas/lista', {
         heading: head(mine ? 'Mis rúbricas' : 'Rúbricas disponibles', mine ? 'Define tus criterios y el plazo para recibir propuestas.' : 'Consulta los criterios y selecciona al menos dos rúbricas.', mine ? btn('Crear rúbrica', 'rubric-create', '', 'primary') : ''),
-        courses: db.courses.map(c => `<option value="${c.id}" ${courseFilter === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join(''),
+        courses: db.courses.filter(c => db.myCourses.includes(c.id)).map(c => `<option value="${c.id}" ${courseFilter === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join(''),
         count: rs.length,
         filterLabel: mine ? 'en tu espacio' : 'con plazo vigente',
         rubrics: rs.length ? `<div class="rubric-grid">${rs.map(r => `<article class="rubric-card ${selected.includes(r.id) ? 'selected' : ''}"><div class="row"><span class="course-tag">${esc(course(r.course).name)}</span>${mine ? pill(rubricOpen(r) ? 'ENVIADA' : 'BORRADOR').replace('Enviada', 'Abierta').replace('Borrador', 'Vencida') : icon('rubric')}</div><h3>${esc(r.title)}</h3><div class="rubric-meta"><span>${icon('users')} ${esc(teacher(r.teacher).name)}</span><span>${icon('calendar')} Hasta el ${fmt(r.deadline)}</span></div><div class="rubric-card-actions"><p class="rubric-summary">${esc(criteriaSummary(r))}</p><button type="button" class="rubric-detail-trigger" data-action="rubric-detail" data-id="${esc(r.id)}" aria-haspopup="dialog">${icon('rubric')} Ver rúbrica</button>${mine ? btn(receivedRubric(r.id) ? 'Consultar / extender plazo' : 'Editar rúbrica', 'rubric-edit', r.id, 'block secondary') : btn(selected.includes(r.id) ? 'Seleccionada' : 'Seleccionar rúbrica', 'select-rubric', r.id, selected.includes(r.id) ? 'block primary' : 'block secondary')}</div></article>`).join('')}</div>` : empty('No hay rúbricas disponibles', 'Prueba otro curso o revisa los plazos de recepción.'),
-        selection: !mine ? `<div class="selection-bar"><div><strong>${selected.length} rúbricas seleccionadas</strong><p>El equipo debe cubrir la matrícula de cada curso.</p></div>${btn('Preparar propuesta', 'new-proposal', '', 'primary', selected.length < 1)}${selected.length < 1 ? '<small>Selecciona al menos una rúbrica para preparar un borrador.</small>' : ''}</div>` : ''
+        selection: !mine ? `<div class="selection-bar"><div><strong>${selected.length} rúbricas seleccionadas</strong><p>El equipo debe cubrir la matrícula de cada curso.</p></div>${btn('Preparar propuesta', 'new-proposal', '', 'primary', selected.length < 2)}${selected.length < 2 ? '<small>Selecciona al menos dos rúbricas para preparar una propuesta.</small>' : ''}</div>` : ''
     });
 }
 function proposalsView() {
@@ -38,21 +38,23 @@ function formView() {
     if (p && proposalState(p) === 'RECHAZADA')
         return empty('Propuesta rechazada', 'En este prototipo se crea una nueva propuesta.');
     let ids = p && !p.draft ? active(p).map(r => r.rubric) : selected;
+    const correction = !!p && !p.draft;
     return screen('propuestas/formulario', {
         back: icon('back'),
-        heading: head(p ? (p.draft ? 'Editar borrador' : 'Corregir propuesta') : 'Preparar propuesta', 'Solo el líder puede editar y enviar la propuesta.'),
+        heading: head(p ? (p.draft ? 'Editar borrador' : 'Corregir criterios observados') : 'Preparar propuesta', correction ? 'Solo puedes corregir los criterios que el profesor marcó como «No cumple». Lo demás quedó fijo al enviar.' : 'Solo el líder puede editar y enviar la propuesta.'),
         proposalIcon: icon('proposal'),
         title: esc(p?.title || ''),
         description: esc(p?.description || ''),
+        locked: correction ? 'readonly' : '',
         attachments: attachmentCard(),
         evidence: evidenceFields(p, ids),
         teamIcon: icon('users'),
-        members: teamPickerHTML(),
+        members: correction ? membersHTML(p) + note('Equipo bloqueado', 'El equipo quedó fijo al enviar la propuesta.') : teamPickerHTML(),
         count: ids.length,
         coverage: coverageHTML(ids, formMembers),
         rubricPicker: !p || p.draft ? `<details><summary>Cambiar rúbricas</summary>${db.rubrics.filter(r => rubricOpen(r) || ids.includes(r.id)).map(r => `<label class="check-row"><input type="checkbox" data-draft-rubric="${esc(r.id)}" ${ids.includes(r.id) ? 'checked' : ''}>${esc(r.title)}${rubricOpen(r) ? '' : ' (recepción cerrada)'}</label>`).join('')}</details>` : '',
         save: p && !p.draft ? '' : btn('Guardar borrador', 'save-proposal', 'draft', 'secondary', !!p && !p.draft),
-        send: btn(p && !p.draft ? 'Reenviar propuesta' : 'Enviar propuesta', 'save-proposal', 'send', 'primary')
+        send: btn(correction ? 'Reenviar corrección' : 'Enviar propuesta', 'save-proposal', 'send', 'primary')
     });
 }
 function detailView(id) {
@@ -72,7 +74,7 @@ function detailView(id) {
         teamIcon: icon('users'),
         members: membersHTML(p),
         status: ps === 'APROBADA' ? note('Propuesta aprobada', hasObservation(p) ? 'Hay una observación por subsanar antes de confirmar.' : responses(p) < active(p).length ? 'Ya hay dos aprobaciones, pero falta la respuesta de todos los profesores.' : 'Todas las respuestas están registradas. El proyecto quedó pendiente de inicio: el líder lo confirma desde el seguimiento.', 'success') : ps === 'RECHAZADA' ? note('No se alcanzarán dos aprobaciones', 'En este prototipo, el equipo debe presentar una nueva propuesta.', 'warning') : note('Propuesta en revisión', 'Consulta las decisiones y corrige según el feedback antes de iniciar.'),
-        edit: canEdit ? btn(p.draft ? 'Editar borrador' : 'Editar y reenviar', 'edit-proposal', p.id, 'block secondary') : '',
+        edit: canEdit ? btn(p.draft ? 'Editar borrador' : 'Corregir criterios observados', 'edit-proposal', p.id, 'block secondary') : '',
         tracking: p.born ? btn('Ver seguimiento', 'project-open', db.demo === false ? p.projectId : p.id, 'block primary') : '',
         create: ps === 'RECHAZADA' ? btn('Nueva propuesta', 'nav', 'rubrics', 'block primary') : '',
         permissions: !own(p) ? note('Vista de integrante', 'Puedes consultar el equipo, el feedback y el seguimiento. Las acciones de envío e inicio corresponden al líder.') : ''
@@ -98,6 +100,7 @@ function reviewView(id, rid) {
     if (!isTeacher() || !p || !rel || r.teacher !== db.profile || p.draft)
         return empty('Revisión no disponible', 'Solo el profesor responsable puede decidir sobre esta rúbrica.');
     const locked = closedReview(p, rel) || p.status === 'RECHAZADA';
+    const failed = r.criteria.some(c => rel.verification?.[c.id] === 'NO_CUMPLE');
     return screen('docente/revision', {
         back: icon('back'),
         heading: head('Revisión de propuesta', p.title + ' · Versión ' + (p.contentVersion || 1) + ' · Enviada el ' + fmt(p.sent), pill(rel.decision)),
@@ -113,12 +116,20 @@ function reviewView(id, rid) {
         verification: criterionList(p, r, rel),
         criteria: criteriaTable(r),
         feedback: rel.feedback ? `<div class="feedback">${esc(rel.feedback)}</div><div class="divider"></div>` : '',
-        approve: btn(rel.decision === 'APROBADA' ? 'Revisar aprobación' : 'Aprobar propuesta', 'decide', p.id + '|' + rid + '|APROBADA', 'block primary', locked),
-        observe: btn('Observar y pedir corrección', 'decide', p.id + '|' + rid + '|OBSERVADA', 'block secondary', locked || rel.observations >= 2),
+        approve: btn(rel.decision === 'APROBADA' ? 'Revisar aprobación' : 'Aprobar propuesta', 'decide', p.id + '|' + rid + '|APROBADA', 'block primary', locked || failed) + (locked ? '' : `<p class="small muted" id="decisionHint">${esc(decisionHint(failed, rel))}</p>`),
+        observe: btn('Observar y pedir corrección', 'decide', p.id + '|' + rid + '|OBSERVADA', 'block secondary', locked || rel.observations >= 2 || !failed),
         reject: btn('Rechazo definitivo', 'decide', p.id + '|' + rid + '|RECHAZADA', 'block orange', locked),
         observations: rel.observations || 0,
         history: historyHTML(rel),
         guidance: (db.demo === false && rel.reviewedVersion && rel.reviewedVersion !== p.contentVersion ? note('Contenido actualizado', 'La decisión anterior corresponde a la versión ' + rel.reviewedVersion + '. Ahora se muestra la versión ' + p.contentVersion + '.', 'warning') : '') + (rel.decision === 'RECHAZADA' ? note('Rechazo definitivo', 'Esta propuesta queda cerrada para tu rúbrica.') : locked ? note(labels[rel.decision], rel.expiryReason || (rel.decision === 'OBSERVADA' ? 'A la espera de la corrección del equipo.' : 'La revisión está cerrada.')) : note('Orientar al equipo', 'El rechazo necesita feedback. La aprobación necesita fecha de inicio y fin.'))
     });
 }
-export { rubricsView, proposalsView, formView, detailView, receivedView, reviewView };
+/** Explica al profesor qué decisiones permite la verificación actual de los criterios. */
+function decisionHint(failed, rel) {
+    if (!failed)
+        return 'Todos los criterios están en «Cumple»: puedes aprobar. Para pedir corrección marca como «No cumple» lo que el equipo debe corregir.';
+    if (rel.observations >= 2)
+        return 'Hay criterios en «No cumple» y ya usaste las dos observaciones: solo queda el rechazo definitivo.';
+    return 'Hay criterios en «No cumple»: no se puede aprobar. Pide corrección (el equipo solo podrá corregir esos criterios) o rechaza.';
+}
+export { rubricsView, proposalsView, formView, detailView, receivedView, reviewView, decisionHint };

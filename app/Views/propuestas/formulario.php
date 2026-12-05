@@ -8,11 +8,11 @@
 </div>
 <div class="field">
 <label for="proposalTitle">Título de la propuesta</label>
-<input id="proposalTitle" name="title" value="{{title}}" placeholder="¿Cómo se llamará tu proyecto?" maxlength="150">
+<input id="proposalTitle" name="title" value="{{title}}" placeholder="¿Cómo se llamará tu proyecto?" maxlength="150" {{locked}}>
 </div>
 <div class="field">
 <label for="proposalDescription">Descripción</label>
-<textarea id="proposalDescription" name="description" placeholder="Explica el problema y qué propone resolver tu equipo.">{{description}}</textarea>
+<textarea id="proposalDescription" name="description" placeholder="Explica el problema y qué propone resolver tu equipo." {{locked}}>{{description}}</textarea>
 </div>
 </section>{{attachments}}{{evidence}}<section class="card">
 <div class="card-title">

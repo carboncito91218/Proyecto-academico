@@ -9,6 +9,8 @@ final class ProjectService
     private ProposalRepository $proposals;
     private const OPEN = ['PENDIENTE_INICIO', 'EN_EJECUCION', 'EN_EVALUACION'];
     public const MAX_FILES = 5;
+    /** Máximo de entregables por rúbrica, tanto al aprobar como al ajustar el seguimiento. */
+    public const MAX_DELIVERABLES = 15;
     public const MAX_BYTES = 20 * 1024 * 1024;
 
     public function __construct(private PDO $pdo, private AcademicProvider $academic, private ?\Closure $clock = null)
@@ -177,7 +179,7 @@ final class ProjectService
             if ($end < $start) throw new RuleViolation('La fecha de fin debe ser igual o posterior al inicio.');
             $items = $input['deliverables'] ?? [];
             if (!is_array($items) || !array_is_list($items)) throw new RuleViolation('Los entregables deben enviarse como lista.');
-            if (count($items) > 20) throw new RuleViolation('Registra como máximo 20 entregables por rúbrica.');
+            if (count($items) > self::MAX_DELIVERABLES) throw new RuleViolation('Registra como máximo ' . self::MAX_DELIVERABLES . ' entregables por rúbrica.');
             $known = array_column($rubric['deliverables'], 'id');
             $deliverables = [];
             foreach ($items as $item) {

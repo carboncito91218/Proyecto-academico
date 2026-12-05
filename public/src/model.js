@@ -43,7 +43,8 @@ function rubricOpen(r) {
     return !!r && r.deadline >= db.date && db.date < periodo.caducidad;
 }
 function editableProposal(p) {
-    return own(p) && projectState(p) !== 'CANCELADO' && !started(p) && proposalState(p) !== 'RECHAZADA' && (p.draft || db.date < periodo.caducidad);
+    // Enviada: solo se edita para corregir los criterios «No cumple» de una rúbrica observada.
+    return own(p) && projectState(p) !== 'CANCELADO' && !started(p) && proposalState(p) !== 'RECHAZADA' && (p.draft || (db.date < periodo.caducidad && hasObservation(p)));
 }
 function eligibleMember(s, leader, ids) {
     const owner = student(leader);

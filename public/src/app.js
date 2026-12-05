@@ -9,7 +9,7 @@ let toastTimer, lastFocus;
 import { visibleProject, db, periodo, daysAfter, terminal, rubricOpen, closedReview, editableProposal, eligibleMember, student, teacher, course, rubric, proposal, isTeacher, current, own, active, proposalState, projectState, started, visible, fmt, relFor, receivedRubric } from "./model.js";
 import { $, icon, esc, btn, note, head, empty } from "./ui.js";
 import { portalLink, coverageHTML } from "./views/components.js";
-import { rubricsView, proposalsView, formView, detailView, receivedView, reviewView } from "./views/propuestas.js";
+import { rubricsView, proposalsView, formView, detailView, receivedView, reviewView, decisionHint } from "./views/propuestas.js";
 import { projectsView, projectView, liveProject } from "./views/proyectos.js";
 import { agendaView, calendarEvents, calendarMarkup } from "./views/calendario.js";
 import { academicHub, courseCards, coursesPage, coursePage, campusOverview, facultyHome } from "./views/inicio.js";
@@ -396,7 +396,12 @@ function openDecision(id, rid, decision) {
     if (!isTeacher() || !p || p.draft || !rel || r.teacher !== db.profile || rel.withdrawn || closedReview(p, rel) || (decision === 'OBSERVADA' && rel.observations >= 2) || started(p))
         return toast('No puedes cambiar esta decisión.', true);
     const approve = decision === 'APROBADA';
-    showModal(approve ? 'Aprobar propuesta' : decision === 'OBSERVADA' ? 'Solicitar corrección' : 'Rechazo definitivo', `<p>${esc(p.title)} · ${esc(r.title)}</p><div id="modalError" class="error-box notice danger" role="alert"></div>${approve ? `<div class="form-grid"><div class="field"><label for="decisionStart">Fecha de inicio *</label><input type="date" id="decisionStart" value="${esc(rel.start)}" required></div><div class="field"><label for="decisionEnd">Fecha de fin *</label><input type="date" id="decisionEnd" value="${esc(rel.end)}" required></div></div><details><summary>Añadir un entregable</summary><div class="field"><label for="firstDelivery">Nombre</label><input id="firstDelivery" maxlength="120"></div><div class="field"><label for="firstDeliveryDate">Fecha de entrega</label><input id="firstDeliveryDate" type="date"></div></details>${note('Fechas por rúbrica', 'Estas fechas corresponden a tu rúbrica. Los otros profesores definen las suyas.')}` : `<div class="field"><label for="decisionFeedback">Feedback obligatorio *</label><textarea id="decisionFeedback" placeholder="Indica qué necesita corregir el equipo.">${esc(rel.feedback)}</textarea><small>${decision === 'OBSERVADA' ? 'El líder podrá corregir y reenviar esta revisión.' : 'El equipo no podrá reenviar esta propuesta a tu rúbrica.'}</small></div>`}`, btn('Volver', 'close-modal') + btn(approve ? 'Confirmar aprobación' : decision === 'OBSERVADA' ? 'Enviar observación' : 'Confirmar rechazo definitivo', 'save-decision', id + '|' + rid + '|' + decision, approve ? 'primary' : 'orange'));
+    const failed = r.criteria.some(c => rel.verification?.[c.id] === 'NO_CUMPLE');
+    if (approve && failed)
+        return toast('No puedes aprobar con criterios marcados como «No cumple». Solicita corrección o rechaza.', true);
+    if (decision === 'OBSERVADA' && !failed)
+        return toast('Para solicitar corrección marca como «No cumple» los criterios que el equipo debe corregir.', true);
+    showModal(approve ? 'Aprobar propuesta' : decision === 'OBSERVADA' ? 'Solicitar corrección' : 'Rechazo definitivo', `<p>${esc(p.title)} · ${esc(r.title)}</p><div id="modalError" class="error-box notice danger" role="alert"></div>${approve ? `<div class="form-grid"><div class="field"><label for="decisionStart">Fecha de inicio *</label><input type="date" id="decisionStart" value="${esc(rel.start)}" required></div><div class="field"><label for="decisionEnd">Fecha de fin *</label><input type="date" id="decisionEnd" value="${esc(rel.end)}" required></div></div>${deliverablesEditor(rel.deliverables || [])}${note('Fechas por rúbrica', 'Estas fechas corresponden a tu rúbrica. Los otros profesores definen las suyas.')}` : `<div class="field"><label for="decisionFeedback">Feedback obligatorio *</label><textarea id="decisionFeedback" placeholder="Indica qué necesita corregir el equipo.">${esc(rel.feedback)}</textarea><small>${decision === 'OBSERVADA' ? 'El líder podrá corregir y reenviar esta revisión.' : 'El equipo no podrá reenviar esta propuesta a tu rúbrica.'}</small></div>`}`, btn('Volver', 'close-modal') + btn(approve ? 'Confirmar aprobación' : decision === 'OBSERVADA' ? 'Enviar observación' : 'Confirmar rechazo definitivo', 'save-decision', id + '|' + rid + '|' + decision, approve ? 'primary' : 'orange'));
 }
 function withdraw(id, rid) {
     const p = proposal(id), rel = p && relFor(p, rid);
@@ -412,6 +417,25 @@ function projectAction(id, rid, action) {
         return toast('La rúbrica se marca como evaluada durante la evaluación.', true);
     return change('projectAction', { pid: id, rid, action }, 'Rúbrica marcada como evaluada.');
 }
+const MAX_DELIVERABLES = 15;
+/** Lista editable de entregables con el botón «Añadir entregable +». La usan la aprobación y el ajuste del seguimiento. */
+function deliverablesEditor(items) {
+    return `<h3>Entregables</h3><p class="small muted">Hasta ${MAX_DELIVERABLES} por rúbrica. Cada entregable necesita nombre y una fecha dentro del rango de tu rúbrica.</p><div id="scheduleRows">${items.map(deliverableRow).join('')}</div><button type="button" class="btn small secondary add-deliverable" data-action="schedule-add" aria-label="Añadir otro entregable" title="Añadir otro entregable">Añadir entregable ${icon('plus')}</button>`;
+}
+function deliverableRows() {
+    return [...document.querySelectorAll('#scheduleRows .deliverable-row')].map(row => ({ id: row.dataset.id || undefined, name: row.querySelector('[data-field="name"]').value, date: row.querySelector('[data-field="date"]').value }));
+}
+/** Tras verificar un criterio, ajusta qué decisiones quedan disponibles sin redibujar la pantalla. */
+function syncDecisionButtons(pid, rid) {
+    const p = proposal(pid), r = rubric(rid), rel = p && relFor(p, rid);
+    if (!rel || closedReview(p, rel) || p.status === 'RECHAZADA')
+        return;
+    const failed = r.criteria.some(c => rel.verification?.[c.id] === 'NO_CUMPLE');
+    const button = decision => document.querySelector(`[data-action="decide"][data-id="${CSS.escape(pid + '|' + rid + '|' + decision)}"]`);
+    if (button('APROBADA')) button('APROBADA').disabled = failed;
+    if (button('OBSERVADA')) button('OBSERVADA').disabled = !failed || rel.observations >= 2;
+    if ($('#decisionHint')) $('#decisionHint').textContent = decisionHint(failed, rel);
+}
 function deliverableRow(d = {}) {
     return `<div class="form-grid deliverable-row" ${d.id ? `data-id="${esc(d.id)}"` : ''}><div class="field"><label>Nombre del entregable<input data-field="name" maxlength="120" value="${esc(d.name || '')}"></label></div><div class="field"><label>Fecha<input data-field="date" type="date" value="${esc(d.date || '')}"></label>${btn('Quitar', 'schedule-remove', '', 'small secondary')}</div></div>`;
 }
@@ -419,7 +443,7 @@ function openSchedule(pid, rid) {
     const p = liveProject(pid), r = p?.rubrics.find(x => x.rubricId === rid);
     if (!p || !r || r.teacherId !== db.profile || p.status !== 'PENDIENTE_INICIO')
         return toast('Las fechas solo se ajustan en tu rúbrica antes de la ejecución.', true);
-    showModal('Ajustar fechas y entregables', `<div id="modalError" class="error-box notice danger" role="alert"></div><p>${esc(r.title)} · ${esc(r.courseName)}</p><div class="form-grid"><div class="field"><label for="scheduleStart">Fecha de inicio *</label><input type="date" id="scheduleStart" value="${esc(r.startDate)}" required></div><div class="field"><label for="scheduleEnd">Fecha de fin *</label><input type="date" id="scheduleEnd" value="${esc(r.endDate)}" required></div></div><h3>Entregables</h3><p class="small muted">Cada entregable necesita nombre y una fecha dentro del rango de tu rúbrica.</p><div id="scheduleRows">${r.deliverables.map(deliverableRow).join('')}</div>${btn('Añadir entregable', 'schedule-add', '', 'small secondary')}${note('Fechas por rúbrica', 'Solo modificas tu rúbrica. Quedarán bloqueadas cuando el proyecto entre en ejecución.')}`, btn('Volver', 'close-modal') + btn('Guardar cambios', 'project-schedule-save', pid + '|' + rid, 'primary'), true);
+    showModal('Ajustar fechas y entregables', `<div id="modalError" class="error-box notice danger" role="alert"></div><p>${esc(r.title)} · ${esc(r.courseName)}</p><div class="form-grid"><div class="field"><label for="scheduleStart">Fecha de inicio *</label><input type="date" id="scheduleStart" value="${esc(r.startDate)}" required></div><div class="field"><label for="scheduleEnd">Fecha de fin *</label><input type="date" id="scheduleEnd" value="${esc(r.endDate)}" required></div></div>${deliverablesEditor(r.deliverables)}${note('Fechas por rúbrica', 'Solo modificas tu rúbrica. Quedarán bloqueadas cuando el proyecto entre en ejecución.')}`, btn('Volver', 'close-modal') + btn('Guardar cambios', 'project-schedule-save', pid + '|' + rid, 'primary'), true);
 }
 function openRubric(id) {
     if (!isTeacher())
@@ -429,7 +453,7 @@ function openRubric(id) {
         return;
     const locked = r && receivedRubric(id);
     const range = rubricDeadlineRange(locked ? r.deadline : undefined);
-    showModal(r ? 'Editar rúbrica' : 'Crear rúbrica', `${locked ? note('Contenido bloqueado', 'La rúbrica ya recibió propuestas enviadas. Solo puedes extender su plazo.', 'warning') : ''}<div id="modalError" class="error-box notice danger" role="alert" style="margin-top:16px"></div><div class="field"><label for="rubricTitle">Título</label><input id="rubricTitle" value="${esc(r?.title || '')}" ${locked ? 'readonly' : ''}></div><div class="field"><label for="rubricCourse">Curso</label><select id="rubricCourse" ${locked ? 'disabled' : ''}>${db.courses.map(c => `<option value="${c.id}" ${r?.course === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label for="rubricDescription">Descripción general (opcional)</label><textarea id="rubricDescription" ${locked ? 'readonly' : ''}>${esc(r?.description || '')}</textarea></div>${locked ? criteriaTable(r) : criteriaEditor(r)}${rubricDeadlineField(range, r?.deadline, locked)}`, btn('Volver', 'close-modal') + (r && !locked ? btn('Eliminar rúbrica', 'rubric-delete', id, 'danger') : '') + btn(locked ? 'Extender plazo' : 'Guardar rúbrica', 'rubric-save', id || 'new', 'primary', !range.available), true);
+    showModal(r ? 'Editar rúbrica' : 'Crear rúbrica', `${locked ? note('Contenido bloqueado', 'La rúbrica ya recibió propuestas enviadas. Solo puedes extender su plazo.', 'warning') : ''}<div id="modalError" class="error-box notice danger" role="alert" style="margin-top:16px"></div><div class="field"><label for="rubricTitle">Título</label><input id="rubricTitle" value="${esc(r?.title || '')}" ${locked ? 'readonly' : ''}></div><div class="field"><label for="rubricCourse">Curso</label><select id="rubricCourse" ${locked ? 'disabled' : ''}>${db.courses.filter(c => db.myCourses.includes(c.id)).map(c => `<option value="${c.id}" ${r?.course === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div><div class="field"><label for="rubricDescription">Descripción general (opcional)</label><textarea id="rubricDescription" ${locked ? 'readonly' : ''}>${esc(r?.description || '')}</textarea></div>${locked ? criteriaTable(r) : criteriaEditor(r)}${rubricDeadlineField(range, r?.deadline, locked)}`, btn('Volver', 'close-modal') + (r && !locked ? btn('Eliminar rúbrica', 'rubric-delete', id, 'danger') : '') + btn(locked ? 'Extender plazo' : 'Guardar rúbrica', 'rubric-save', id || 'new', 'primary', !range.available), true);
     bindRubricDeadline($('#rubricDeadline'), range);
     if (!locked) bindCriteriaEditor($('#criteriaEditor'));
 }
@@ -486,6 +510,8 @@ document.addEventListener('click', async (e) => {
     else if (a === 'new-proposal') {
         if (isTeacher())
             return;
+        if (selected.length < 2)
+            return toast('Selecciona al menos dos rúbricas para preparar una propuesta.', true);
         if (!eligibleMember(current(), db.profile, selected))
             return toast('Elige al menos una rúbrica de un curso en el que estés matriculado.', true);
         editing = null;
@@ -548,13 +574,17 @@ document.addEventListener('click', async (e) => {
     }
     else if (a === 'project-schedule')
         openSchedule(...parts);
-    else if (a === 'schedule-add')
+    else if (a === 'schedule-add') {
+        if (document.querySelectorAll('#scheduleRows .deliverable-row').length >= MAX_DELIVERABLES)
+            return modalError('Puedes registrar como máximo ' + MAX_DELIVERABLES + ' entregables por rúbrica.');
         $('#scheduleRows').insertAdjacentHTML('beforeend', deliverableRow());
+        $('#scheduleRows .deliverable-row:last-child [data-field="name"]')?.focus();
+    }
     else if (a === 'schedule-remove')
         el.closest('.deliverable-row')?.remove();
     else if (a === 'project-schedule-save')
         await change('projectAction', { action: 'updateSchedule', projectId: parts[0], rubricId: parts[1], startDate: value('#scheduleStart'), endDate: value('#scheduleEnd'),
-            deliverables: [...document.querySelectorAll('#scheduleRows .deliverable-row')].map(row => ({ id: row.dataset.id || undefined, name: row.querySelector('[data-field="name"]').value, date: row.querySelector('[data-field="date"]').value })) }, 'Fechas y entregables actualizados. El equipo y los demás profesores recibieron un aviso.');
+            deliverables: deliverableRows() }, 'Fechas y entregables actualizados. El equipo y los demás profesores recibieron un aviso.');
     else if (a === 'project-evaluate')
         showModal('Marcar rúbrica como evaluada', `<div id="modalError" class="error-box notice danger" role="alert"></div><p>${esc(liveProject(parts[0])?.rubrics.find(r => r.rubricId === parts[1])?.title)}</p>${note('Sin registro de notas', 'Solo indica que terminaste de evaluar tu rúbrica. Las notas se registran fuera del módulo. Cuando todas las rúbricas estén evaluadas, el proyecto finalizará.')}`, btn('Volver', 'close-modal') + btn('Marcar como evaluada', 'project-evaluate-save', id, 'primary'));
     else if (a === 'project-evaluate-save')
@@ -627,7 +657,7 @@ document.addEventListener('change', async e => {
     if (e.target.dataset.checkRubric) {
         const p = proposal(e.target.dataset.checkProposal), r = rubric(e.target.dataset.checkRubric), rel = p && r && relFor(p, r.id);
         if (rel && !p.draft && isTeacher() && r.teacher === db.profile && !rel.withdrawn && !closedReview(p, rel)) {
-            change('review', { pid: p.id, version: p.version, linkId: rel.id, criterionId: e.target.dataset.index, value: e.target.value }, '', false);
+            change('review', { pid: p.id, version: p.version, linkId: rel.id, criterionId: e.target.dataset.index, value: e.target.value }, '', false).then(() => syncDecisionButtons(p.id, r.id));
         }
         return;
     }
@@ -844,7 +874,7 @@ async function saveProposal(mode) {
         rubrics: selected,
         members: formMembers,
         evidence
-    }, mode === 'send' ? 'Propuesta enviada a los profesores.' : 'Borrador guardado.', false);
+    }, mode !== 'send' ? 'Borrador guardado.' : proposal(editing) && !proposal(editing).draft ? 'Corrección reenviada. El profesor recibió un aviso.' : 'Propuesta enviada a los profesores.', false);
     if (response) {
         clearSelection();
         nav('detail/' + response.result);
@@ -859,8 +889,7 @@ function saveDecision(pid, rid, decision) {
         start: value('#decisionStart'),
         end: value('#decisionEnd'),
         feedback: value('#decisionFeedback'),
-        delivery: value('#firstDelivery'),
-        deliveryDate: value('#firstDeliveryDate')
+        deliverables: decision === 'APROBADA' ? deliverableRows() : []
     }, 'Decisión registrada. El equipo recibió un aviso.');
 }
 function saveRubric(id) {

@@ -90,6 +90,35 @@ final class ProposalService
             if (!in_array($rubric['course'], $courses, true)) throw new RuleViolation('Falta un integrante matriculado para «' . $rubric['title'] . '».');
         }
     }
+    /**
+     * Una propuesta enviada solo se reenvía para corregir lo que un profesor marcó como «No cumple».
+     * Título, descripción, equipo y los criterios que cumplen quedan fijos.
+     */
+    private function onlyObserved(array $before, array $input): void
+    {
+        $observed = array_filter($before['relations'], fn($r) => !$r['withdrawn'] && $r['decision'] === 'OBSERVADA');
+        if (!$observed) throw new RuleViolation('Una propuesta enviada solo se modifica para corregir los criterios que un profesor marcó como «No cumple».', 409);
+        if ($this->text($input, 'title') !== $before['title'] || $this->text($input, 'description') !== $before['description']) {
+            throw new RuleViolation('El título y la descripción quedaron fijos al enviar. Solo puedes corregir los criterios marcados como «No cumple».', 409);
+        }
+        $members = array_values(array_unique(array_merge([$before['leader']], array_filter($input['members'], 'is_string'))));
+        $old = $before['members'];
+        sort($members);
+        sort($old);
+        if ($members !== $old) throw new RuleViolation('El equipo quedó fijo al enviar la propuesta. Solo puedes corregir los criterios marcados como «No cumple».', 409);
+        $evidence = $input['evidence'] ?? [];
+        if (!is_array($evidence)) return;
+        foreach ($before['relations'] as $link) {
+            $proof = $evidence[$link['rubric']] ?? null;
+            if ($link['withdrawn'] || !is_array($proof)) continue;
+            foreach ($proof as $criterion => $text) {
+                $open = $link['decision'] === 'OBSERVADA' && ($link['verification'][$criterion] ?? '') === 'NO_CUMPLE';
+                if (!$open && is_string($text) && trim($text) !== ($link['evidence'][$criterion] ?? '')) {
+                    throw new RuleViolation('Solo puedes modificar los criterios marcados como «No cumple».', 409);
+                }
+            }
+        }
+    }
     private function selected(array $ids, bool $new, array $existing = []): array
     {
         if (!$ids) throw new RuleViolation('Elige al menos una rúbrica para el borrador.');
@@ -134,8 +163,10 @@ final class ProposalService
                 if (!$before['draft'] && $mode !== 'send') throw new RuleViolation('Una propuesta enviada no vuelve a borrador.', 409);
             }
             $ids = $this->ids($input['rubrics'] ?? null);
+            if (count($ids) < 2) throw new RuleViolation('Una propuesta necesita al menos dos rúbricas.');
             $existing = array_column(array_filter($before['relations'] ?? [], fn($r) => !$r['withdrawn']), 'rubric');
-            if ($before && !$before['draft']) {
+            $correction = $before && !$before['draft'];
+            if ($correction) {
                 $sorted = $ids;
                 $old = $existing;
                 sort($sorted);
@@ -144,11 +175,12 @@ final class ProposalService
             }
             $rubrics = $this->selected($ids, !$before || $before['draft'], $existing);
             if (!is_array($input['members'] ?? null)) throw new RuleViolation('Indica el equipo.');
-            [$members, $removed] = $this->team($actor['id'], $input['members'], $rubrics, $before['members'] ?? [], $before !== null && $ids !== $existing);
+            if ($correction) $this->onlyObserved($before, $input);
+            [$members, $removed] = $this->team($actor['id'], $input['members'], $rubrics, $before['members'] ?? [], !$correction && $before !== null && $ids !== $existing);
             $title = $this->text($input, 'title');
             $description = $this->text($input, 'description');
             if ($mode === 'send') {
-                if (count($ids) < 2) throw new RuleViolation('El envío requiere al menos dos rúbricas.');
+                if (count($members) < 2) throw new RuleViolation('El envío requiere al menos dos integrantes.');
                 if ($title === '' || $description === '') throw new RuleViolation('Completa título y descripción.');
                 $this->coverage($members, $rubrics);
             }
@@ -171,15 +203,19 @@ final class ProposalService
                 $old = null;
                 foreach ($proposal['relations'] as $relation) if ($relation['rubric'] === $rubric['id']) $old = $relation;
                 if ($old && in_array($old['decision'], ['RECHAZADA', 'CADUCADA'], true)) continue;
+                // En una corrección solo se reenvían las rúbricas observadas; las demás quedan como están.
+                if ($correction && ($old['decision'] ?? '') !== 'OBSERVADA') continue;
                 $linkId = $old['id'] ?? $this->proposals->addLink($id, $rubric['id']);
                 $link = $old ?? ['id' => $linkId, 'rubric' => $rubric['id']];
                 $proof = $evidence[$rubric['id']] ?? [];
                 if (!is_array($proof) || array_diff(array_keys($proof), array_column($rubric['criteria'],'id'))) throw new RuleViolation('Sustento con criterio ajeno a esta rúbrica.');
                 foreach (array_column($rubric['criteria'],'id') as $criterion) {
+                    // Lo que el profesor marcó «Cumple» queda fijo con su verificación; solo se corrige lo que «No cumple».
+                    if ($correction && ($old['verification'][$criterion] ?? '') !== 'NO_CUMPLE') continue;
                     $text = $proof[$criterion] ?? '';
                     if (!is_string($text)) throw new RuleViolation('El sustento debe ser texto.');
                     if ($mode === 'send' && trim($text) === '') throw new RuleViolation('Completa el sustento de cada criterio de «' . $rubric['title'] . '».');
-                    $this->proposals->evidence($link, $criterion, trim($text), ($old['decision'] ?? '') !== 'APROBADA');
+                    $this->proposals->evidence($link, $criterion, trim($text), $correction || ($old['decision'] ?? '') !== 'APROBADA');
                 }
                 $corrected = ($old['decision'] ?? '') === 'OBSERVADA';
                 if ($corrected) {
@@ -222,9 +258,14 @@ final class ProposalService
                 $this->proposals->history($actor, $proposal, 'propuesta_rubrica', $link['id'], 'Criterio verificado', ['criterion' => $criterion, 'value' => $value, 'note' => 'Versión de contenido ' . $proposal['contentVersion']]);
                 return $proposal['id'];
             }
-            foreach (array_column($rubric['criteria'],'id') as $criterion) if (empty($link['verification'][$criterion])) throw new RuleViolation('Verifica cada criterio antes de decidir.');
+            $criteria = array_column($rubric['criteria'],'id');
+            foreach ($criteria as $criterion) if (empty($link['verification'][$criterion])) throw new RuleViolation('Verifica cada criterio antes de decidir.');
             $decision = $input['decision'] ?? '';
             if (!in_array($decision, ['APROBADA', 'OBSERVADA', 'RECHAZADA'], true)) throw new RuleViolation('Decisión inválida.');
+            // Un criterio que no cumple otorga puntos que el equipo aún no sustenta: se corrige (OBSERVADA) o se rechaza.
+            $failed = array_filter($criteria, fn($criterion) => $link['verification'][$criterion] === 'NO_CUMPLE');
+            if ($decision === 'APROBADA' && $failed) throw new RuleViolation('No puedes aprobar con criterios marcados como «No cumple». Solicita corrección o rechaza.', 409);
+            if ($decision === 'OBSERVADA' && !$failed) throw new RuleViolation('Para solicitar corrección marca como «No cumple» los criterios que el equipo debe corregir.', 409);
             if ($link['decision'] === 'APROBADA' && $decision !== 'APROBADA' && $proposal['born']) {
                 throw new RuleViolation('El proyecto ya nació: no se puede revocar una aprobación ni retirar la rúbrica. Ante un caso extremo, usa la cancelación excepcional del proyecto.', 409);
             }
@@ -232,24 +273,12 @@ final class ProposalService
             $link['feedback'] = $this->text($input, 'feedback');
             $link['start'] = null;
             $link['end'] = null;
-            $link['delivery'] = null;
-            $link['deliveryDate'] = null;
+            $link['deliverables'] = [];
             if ($decision === 'APROBADA') {
                 $link['start'] = $this->date($input, 'start');
                 $link['end'] = $this->date($input, 'end');
                 if ($link['end'] < $link['start']) throw new RuleViolation('La fecha de fin debe ser igual o posterior al inicio.');
-                $name = $this->text($input, 'delivery');
-                $day = $this->text($input, 'deliveryDate');
-                if ($name !== '' || $day !== '') {
-                    $day = $this->date($input, 'deliveryDate');
-                    if ($name === '' || $day < $link['start'] || $day > $link['end']) throw new RuleViolation('El entregable necesita nombre y fecha dentro del rango de la rúbrica.');
-                    $link['delivery'] = $name;
-                    $link['deliveryDate'] = $day;
-                } elseif ($before['delivery']) {
-                    if ($before['deliveryDate'] < $link['start'] || $before['deliveryDate'] > $link['end']) throw new RuleViolation('Las nuevas fechas deben incluir el entregable existente.');
-                    $link['delivery'] = $before['delivery'];
-                    $link['deliveryDate'] = $before['deliveryDate'];
-                }
+                $link['deliverables'] = $this->approvalDeliverables($input['deliverables'] ?? [], $before['deliverables'], $link['start'], $link['end']);
             } else {
                 if ($link['feedback'] === '') throw new RuleViolation('Observar o rechazar requiere feedback.');
                 if ($decision === 'OBSERVADA') {
@@ -260,12 +289,33 @@ final class ProposalService
             $link['decision'] = $decision;
             $link['reviewedVersion'] = $proposal['contentVersion'];
             $this->proposals->updateLink($link);
-            if ($decision === 'APROBADA' && $proposal['born']) (new ProjectRepository($this->pdo))->syncApproval($proposal['projectId'], $link);
+            $this->proposals->deliverables($link['id'], $link['deliverables']);
+            if ($decision === 'APROBADA' && $proposal['born']) (new ProjectRepository($this->pdo))->syncApproval($proposal['projectId'], $link, array_column($before['deliverables'], 'id'));
             $this->proposals->history($actor, $proposal, 'propuesta_rubrica', $link['id'], $decision, ['before' => $before, 'after' => $link, 'note' => $link['feedback'] ?: $link['start'] . ' / ' . $link['end']]);
             $this->proposals->notice($proposal, $link, 'decision', 'Rúbrica ' . strtolower($decision), $proposal['members']);
             $this->proposals->recalculate($proposal['id']);
             return $proposal['id'];
         });
+    }
+    /** Entregables definidos al aprobar: hasta 15, con nombre y fecha dentro del rango de la rúbrica. */
+    private function approvalDeliverables(mixed $items, array $previous, string $start, string $end): array
+    {
+        if (!is_array($items) || !array_is_list($items)) throw new RuleViolation('Los entregables deben enviarse como lista.');
+        if (count($items) > ProjectService::MAX_DELIVERABLES) throw new RuleViolation('Registra como máximo ' . ProjectService::MAX_DELIVERABLES . ' entregables por rúbrica.');
+        $known = array_column($previous, 'id');
+        $result = [];
+        foreach ($items as $item) {
+            if (!is_array($item) || !is_string($item['name'] ?? null) || !is_string($item['date'] ?? null)) throw new RuleViolation('Cada entregable necesita nombre y fecha.');
+            $name = trim($item['name']);
+            // Se cuentan caracteres sin depender de la extensión mbstring.
+            if ($name === '' || preg_match_all('/./su', $name) > 120) throw new RuleViolation('El nombre de cada entregable es obligatorio y admite hasta 120 caracteres.');
+            $date = $this->date(['date' => $item['date']], 'date');
+            if ($date < $start || $date > $end) throw new RuleViolation('El entregable «' . $name . '» debe estar entre el inicio y el fin de tu rúbrica.');
+            $id = $item['id'] ?? null;
+            $id = is_string($id) && in_array($id, $known, true) && !isset($result[$id]) ? $id : Id::new();
+            $result[$id] = ['id' => $id, 'name' => $name, 'date' => $date];
+        }
+        return array_values($result);
     }
     private function date(array $input, string $field): string
     {
